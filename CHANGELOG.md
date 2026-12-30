@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [v1.1.1] - 2026-12-30
+
+### 架构优化与修复
+
+- **单文件原地自更新（消除主页菜单加载延迟）**：移除 `mihomo-plugin-auto-update.js` / `mihomo-plugin-no-update.js` 双产物外壳架构，统一为单文件产物 `mihomo-plugin.js`；主页启动不再经过设备端 Base64 读取，菜单零额外延迟立即出现。
+- **UFI Tools 配置安全原地替换与回滚**：在线更新、离线上传与回滚旧版直接对接 UFI Tools 插件配置接口（`GET /api/get_custom_head` / `POST /api/set_custom_head`），写入前执行 SHA-256 与 JS 语法校验、通过 `/upload_img` 备份旧版至 `/data/mihomo/plugin/mihomo-plugin.js.bak`，并仅精准替换唯一的已启用 mihomo 插件块（字节级保留其他已安装插件）。
+- **更快的状态初始化**：缩短首页 `UFI_DATA` 轮询间隔至 `50ms`，并行执行运行状态与开机自启状态检测。
+
 ## [v1.1.0] - 2026-12-30
 
 ### 新增
