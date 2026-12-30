@@ -11,10 +11,10 @@ const packageJsonPath = path.join(rootDir, 'package.json');
 const outputPath = path.join(distDir, 'mihomo-plugin-no-update.js');
 const loaderOutputPath = path.join(distDir, 'mihomo-plugin-auto-update.js');
 const manifestOutputPath = path.join(distDir, 'manifest.json');
-const servicePath = path.join(rootDir, 'mihomo.service');
-const updateSubPath = path.join(rootDir, 'update-sub.sh');
-const installCorePath = path.join(rootDir, 'scripts', 'install-core.sh');
-const updatePluginPath = path.join(rootDir, 'scripts', 'update-plugin.sh');
+const servicePath = path.join(rootDir, 'device', 'mihomo.service');
+const updateSubPath = path.join(rootDir, 'device', 'update-sub.sh');
+const installCorePath = path.join(rootDir, 'device', 'install-core.sh');
+const updatePluginPath = path.join(rootDir, 'device', 'update-plugin.sh');
 
 const checkMode = process.argv.includes('--check');
 

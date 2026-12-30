@@ -13,7 +13,7 @@ import {
   shQuote,
 } from './config';
 
-// Embedded device-side scripts (injected at build time from mihomo.service, update-sub.sh, scripts/install-core.sh, scripts/update-plugin.sh)
+// Embedded device-side scripts (injected at build time from device/mihomo.service, device/update-sub.sh, device/install-core.sh, device/update-plugin.sh)
 export const SERVICE_SCRIPT_B64: string = __SERVICE_SCRIPT_B64__;
 export const UPDATE_SUB_SCRIPT_B64: string = __UPDATE_SUB_SCRIPT_B64__;
 export const INSTALL_CORE_SCRIPT_B64: string = __INSTALL_CORE_SCRIPT_B64__;

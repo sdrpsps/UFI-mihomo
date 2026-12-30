@@ -18,7 +18,7 @@
 - 系统具备 `gzip`、`nohup`、`iptables`、`ip rule`、`pgrep`、`base64`、`awk`、`sed` 等基础命令；
 - UFI Tools 内置 `curl` 位于 `/data/data/com.minikano.f50_sms/files/curl`。
 
-> 当前服务脚本默认使用 `br0` 作为热点 LAN 接口，如果目标固件的接口名不同，请修改 `mihomo.service` 顶部的 `LAN_IF` 变量。
+> 当前服务脚本默认使用 `br0` 作为热点 LAN 接口，如果目标固件的接口名不同，请修改 `device/mihomo.service` 顶部的 `LAN_IF` 变量。
 
 ---
 
@@ -213,9 +213,12 @@ src/
   ui/dialogs.ts         # 确认弹窗、YAML 编辑器、面板密码弹窗
   ui/log-viewer.ts      # 四标签日志查看器（筛选、搜索、复制、串行轮询）
   main.ts               # 入口挂载与事件绑定
-scripts/
+device/
+  mihomo.service        # TProxy 服务与定时订阅守护管理脚本（构建时内嵌）
+  update-sub.sh         # 订阅拉取、合并校验与后台守护脚本（构建时内嵌）
   install-core.sh       # 独立 POSIX 在线安装脚本（构建时内嵌）
   update-plugin.sh      # 独立 POSIX 插件自更新与校验脚本（构建时内嵌）
+scripts/
   build.ts              # esbuild 打包到 dist/（不提交进仓库，仅在 Release 发布）
   release.ts            # 一键版本升级、CHANGELOG 归档、verify 与打 tag 脚本
 tests/

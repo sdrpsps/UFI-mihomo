@@ -41,10 +41,10 @@ export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)
 export const pluginPath = path.join(repoRoot, 'dist', 'mihomo-plugin-no-update.js');
 export const loaderPath = path.join(repoRoot, 'dist', 'mihomo-plugin-auto-update.js');
 export const manifestPath = path.join(repoRoot, 'dist', 'manifest.json');
-export const servicePath = path.join(repoRoot, 'mihomo.service');
-export const updateSubPath = path.join(repoRoot, 'update-sub.sh');
-export const installCorePath = path.join(repoRoot, 'scripts', 'install-core.sh');
-export const updatePluginPath = path.join(repoRoot, 'scripts', 'update-plugin.sh');
+export const servicePath = path.join(repoRoot, 'device', 'mihomo.service');
+export const updateSubPath = path.join(repoRoot, 'device', 'update-sub.sh');
+export const installCorePath = path.join(repoRoot, 'device', 'install-core.sh');
+export const updatePluginPath = path.join(repoRoot, 'device', 'update-plugin.sh');
 
 export const runAsync = (cmd: string, args: string[], opts: RunOptions = {}): Promise<RunResult> =>
   new Promise((resolve) => {
