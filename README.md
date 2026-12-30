@@ -2,7 +2,25 @@
 
 面向 **UFI Tools** 的第三方 **mihomo (Clash.Meta)** 管理与 **IPv4 / IPv6 双栈 TProxy 透明代理**插件，目前基于**中兴 V50** 开发与实测，理论上同样兼容中兴 F50 / U30 Air 等支持 UFI Tools 的 Android 随身 WiFi 设备。
 
-## 版本选择（导入前必看）
+## 界面预览
+
+### 主面板（展开状态与操作按钮）
+
+![mihomo 主面板](./docs/images/panel.png)
+
+### 检查 / 更新插件弹窗（自带更新版）
+
+![检查与更新插件弹窗](./docs/images/plugin-update.png)
+
+### 导入订阅与定时更新设置
+
+![导入订阅与定时更新设置](./docs/images/subscriptions.png)
+
+### 四标签日志查看器
+
+![四标签日志查看器](./docs/images/log-viewer.png)
+
+## 版本选择
 
 仓库每次发布都会在 [GitHub Releases](https://github.com/sdrpsps/UFI-mihomo/releases/latest) 提供 [`mihomo-plugin-auto-update.js`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/mihomo-plugin-auto-update.js)、[`mihomo-plugin-no-update.js`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/mihomo-plugin-no-update.js) 与 [`manifest.json`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/manifest.json)（以及 `SHA256SUMS.txt`），编译产物不再提交到仓库目录中：
 
