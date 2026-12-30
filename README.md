@@ -107,16 +107,55 @@
 
 ## 开发与测试
 
-```bash
-# 修改 mihomo.service 或 update-sub.sh 后，同步内嵌脚本到 mihomo-plugin.js
-node scripts/sync-embedded.mjs
+项目源码位于 `src/`（TypeScript 模块）与 `scripts/install-core.sh`，通过 `esbuild` 构建并内嵌设备端脚本生成单文件产物 [`mihomo-plugin.js`](./mihomo-plugin.js)：
 
-# 运行完整自动化测试套件（语法、TProxy 生命周期、订阅合并/回滚/定时守护、镜像回退安装、手动上传内核）
-node tests/run_tests.mjs
+```text
+src/
+  types/ufi.d.ts        # UFI Tools 宿主全局类型与构建期宏声明
+  config.ts             # 路径/端口/镜像常量与纯工具函数
+  embedded.ts           # 内嵌脚本 Base64 常量与通用 Shell 片段
+  shell.ts              # shell() 执行封装、权限检查、JSON 读写与文件上传
+  task-runner.ts        # 统一后台任务执行器（互斥锁、实时日志轮询、进度条）
+  service.ts            # 服务控制、配置校验与回滚、默认配置、面板 URL
+  subscription.ts       # 订阅设置、定时守护同步与更新
+  install.ts            # 在线镜像安装弹窗与离线内核上传
+  ui/styles.ts          # 统一深色石板灰设计 Token 与 .mh-* 命名空间样式
+  ui/log-format.ts      # 纯函数日志解析、安全高亮与筛选统计
+  ui/dialogs.ts         # 确认弹窗、YAML 编辑器、面板密码弹窗
+  ui/log-viewer.ts      # 三标签日志查看器（筛选、搜索、复制、串行轮询）
+  main.ts               # 入口挂载与事件绑定
+scripts/
+  install-core.sh       # 独立 POSIX 在线安装脚本（构建时内嵌）
+  build.ts              # esbuild 单文件打包与同步校验脚本（TypeScript）
+tests/
+  helpers/              # Mock 环境与 DOM Harness（TypeScript）
+  *.test.ts             # 基于 node:test 的拆分测试套件（TypeScript）
+tsconfig.json           # 浏览器端 src/ 类型配置
+tsconfig.node.json      # Node 端 scripts/ 与 tests/ 类型配置
+```
+
+```bash
+# 安装开发依赖（要求 Node.js >= 22.18，使用 pnpm）
+pnpm install
+
+# TypeScript 全量类型检查（覆盖 src/、scripts/ 与 tests/）
+pnpm run typecheck
+
+# 构建单文件产物 mihomo-plugin.js（自动 Base64 内嵌 mihomo.service / update-sub.sh / scripts/install-core.sh）
+pnpm run build
+
+# 校验 mihomo-plugin.js 与源码/脚本是否保持同步
+pnpm run check:sync
+
+# 运行完整自动化测试套件（node:test 原生执行 .ts 测试）
+pnpm test
+
+# 一键执行 typecheck + build + check:sync + test
+pnpm run verify
 ```
 
 ## 安全提示
 
 - 切勿将包含订阅链接、节点密钥、面板 `secret` 的配置或日志提交到公开仓库。
-- `7890` 与 `9090` 默认监听 `0.0.0.0`（仅对 `br0` 局域网放行 `INPUT`），请勿暴露到公网，并妥善保管自动生成的随机 API 密钥。
+- `7890` 与 `9090` 默认监听 `0.0.0.0`（仅对 `br0` 局域网放行 `INPUT`），请勿暴露到公网；面板默认免密登录，如需保护请通过“面板密码”按钮设置或随机生成密码。
 - TProxy 会修改 `iptables` 与策略路由，首次使用前请确保保留 UFI Tools / ADB 等本地管理通道。
