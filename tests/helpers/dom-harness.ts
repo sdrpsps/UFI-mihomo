@@ -114,6 +114,12 @@ export class MockElement {
     if (sel === 'button') return this.children.filter((c) => c.tagName === 'BUTTON');
     return [];
   }
+
+  remove(): void {
+    if (this.id && this._doc?.byId.get(this.id) === this) {
+      this._doc.byId.delete(this.id);
+    }
+  }
 }
 
 export interface PluginHarness {
@@ -123,12 +129,23 @@ export interface PluginHarness {
   getBtn: (label: string) => MockElement;
   coreInput: MockElement;
   configInput: MockElement;
+  pluginInput: MockElement;
+  reloadCount: () => number;
 }
 
-export const mountPluginHarness = async (env: MockEnv): Promise<PluginHarness> => {
+export interface MountHarnessOptions {
+  loaderActive?: boolean;
+  loaderFallback?: boolean;
+}
+
+export const mountPluginHarness = async (
+  env: MockEnv,
+  opts: MountHarnessOptions = {},
+): Promise<PluginHarness> => {
   const toasts: ToastEntry[] = [];
   const fixedToasts = new Map<string, FixedToastModal>();
   let uploadSeq = 0;
+  let reloads = 0;
 
   let anchor!: MockElement;
   const doc: MockDocument = {
@@ -167,16 +184,26 @@ export const mountPluginHarness = async (env: MockEnv): Promise<PluginHarness> =
   const sandboxGlobals: Record<string, unknown> = {
     window: {
       UFI_DATA: { lan_ipaddr: '192.168.0.1' },
+      location: {
+        reload: () => {
+          reloads += 1;
+        },
+      },
+      __MIHOMO_LOADER_ACTIVE__: !!opts.loaderActive,
+      __MIHOMO_LOADER_FALLBACK__: !!opts.loaderFallback,
       __MIHOMO_PLUGIN_CONFIG__: {
         ROOT: env.rootDir,
         LOG: env.baseEnv.LOG,
         SUB_LOG: env.baseEnv.SUB_LOG,
         INSTALL_LOG: env.baseEnv.INSTALL_LOG,
+        PLUGIN_LOG: env.baseEnv.PLUGIN_LOG,
         BOOT: path.join(env.tmpDir, 'ufi_tools_boot.sh'),
         CURL: env.baseEnv.CURL,
         UPLOAD_ROOT: env.uploadRoot,
         GITHUB_RELEASE_BASE: 'https://github.com/MetaCubeX/mihomo/releases',
         GITHUB_API_LATEST: 'https://mirror1.test/api-disabled',
+        PLUGIN_RELEASE_BASE: 'https://github.com/sdrpsps/UFI-mihomo/releases',
+        PLUGIN_API_LATEST: 'https://mirror1.test/plugin-api-disabled',
         MIRROR_PRESETS: [
           { label: 'Mirror 1 (Failing 502)', value: 'https://mirror1.test/' },
           { label: 'Mirror 2 (Working)', value: 'https://mirror2.test/' },
@@ -229,7 +256,7 @@ export const mountPluginHarness = async (env: MockEnv): Promise<PluginHarness> =
 
   const pluginJs = fs.readFileSync(pluginPath, 'utf8');
   const scriptMatch = pluginJs.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(scriptMatch, 'mihomo-plugin.js must contain <script>...</script>');
+  assert.ok(scriptMatch, 'mihomo-plugin-no-update.js must contain <script>...</script>');
   const keys = Object.keys(sandboxGlobals);
   const runner = new Function(...keys, scriptMatch[1]) as (...args: unknown[]) => unknown;
   runner(...keys.map((k) => sandboxGlobals[k]));
@@ -247,6 +274,8 @@ export const mountPluginHarness = async (env: MockEnv): Promise<PluginHarness> =
   assert.ok(coreInput, 'coreInput must exist');
   const configInput = actionsBox.children.find((c) => c.tagName === 'INPUT' && c.accept.includes('.yaml'));
   assert.ok(configInput, 'configInput must exist');
+  const pluginInput = actionsBox.children.find((c) => c.tagName === 'INPUT' && c.accept.includes('.js'));
+  assert.ok(pluginInput, 'pluginInput must exist');
 
-  return { doc, toasts, fixedToasts, getBtn, coreInput, configInput };
+  return { doc, toasts, fixedToasts, getBtn, coreInput, configInput, pluginInput, reloadCount: () => reloads };
 };

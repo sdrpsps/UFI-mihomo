@@ -1,9 +1,9 @@
-import { INSTALL_LOG, LOG, SUB_LOG, randomString, shQuote } from '../config';
+import { INSTALL_LOG, LOG, PLUGIN_LOG, SUB_LOG, randomString, shQuote } from '../config';
 import { shell } from '../shell';
 import { type LogFilterLevel, renderLog } from './log-format';
 import { ensurePluginStyles } from './styles';
 
-export type LogMode = 'core' | 'sub' | 'install';
+export type LogMode = 'core' | 'sub' | 'install' | 'plugin';
 
 const copyToClipboard = async (text: string): Promise<boolean> => {
   try {
@@ -37,7 +37,15 @@ export const showLog = (initial = '', initialMode: LogMode = 'core'): void => {
   let filterLevel: LogFilterLevel = 'all';
   let searchQuery = '';
   let rawText = initial;
-  const currentPath = (): string => (mode === 'sub' ? SUB_LOG : mode === 'install' ? INSTALL_LOG : LOG);
+  const currentPath = (): string => (
+    mode === 'sub'
+      ? SUB_LOG
+      : mode === 'install'
+        ? INSTALL_LOG
+        : mode === 'plugin'
+          ? PLUGIN_LOG
+          : LOG
+  );
   const id = `mihomo_log_${randomString(5)}`;
 
   const { el, close } = createFixedToast(
@@ -49,6 +57,7 @@ export const showLog = (initial = '', initialMode: LogMode = 'core'): void => {
           <button class="tab_core">内核日志</button>
           <button class="tab_sub">订阅日志</button>
           <button class="tab_install">安装日志</button>
+          <button class="tab_plugin">插件日志</button>
         </div>
       </div>
       <div class="mh-log-toolbar">
@@ -78,6 +87,7 @@ export const showLog = (initial = '', initialMode: LogMode = 'core'): void => {
   const tabCore = el.querySelector('.tab_core') as HTMLElement;
   const tabSub = el.querySelector('.tab_sub') as HTMLElement;
   const tabInstall = el.querySelector('.tab_install') as HTMLElement;
+  const tabPlugin = el.querySelector('.tab_plugin') as HTMLElement;
   const filterAll = el.querySelector('.filter_all') as HTMLElement;
   const filterError = el.querySelector('.filter_error') as HTMLElement;
   const filterWarn = el.querySelector('.filter_warn') as HTMLElement;
@@ -115,11 +125,13 @@ export const showLog = (initial = '', initialMode: LogMode = 'core'): void => {
       core: 'mihomo 内核日志（最后 200 行）',
       sub: 'mihomo 订阅日志（最后 200 行）',
       install: 'mihomo 安装日志（最后 200 行）',
+      plugin: 'mihomo 插件更新日志（最后 200 行）',
     };
     titleEl.textContent = titles[mode];
     tabCore.style.background = mode === 'core' ? 'var(--dark-btn-color-active)' : '';
     tabSub.style.background = mode === 'sub' ? 'var(--dark-btn-color-active)' : '';
     tabInstall.style.background = mode === 'install' ? 'var(--dark-btn-color-active)' : '';
+    tabPlugin.style.background = mode === 'plugin' ? 'var(--dark-btn-color-active)' : '';
   };
 
   const refresh = async (notify = false): Promise<void> => {
@@ -169,6 +181,11 @@ export const showLog = (initial = '', initialMode: LogMode = 'core'): void => {
   };
   tabInstall.onclick = () => {
     mode = 'install';
+    updateTabUI();
+    void refresh(false);
+  };
+  tabPlugin.onclick = () => {
+    mode = 'plugin';
     updateTabUI();
     void refresh(false);
   };

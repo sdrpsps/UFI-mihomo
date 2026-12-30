@@ -5,6 +5,7 @@ import {
   CONFIG_DIR,
   DASHBOARD_DIR,
   LOG_DIR,
+  PLUGIN_DIR,
   ROOT,
   SERVICE,
   SUB_DIR,
@@ -12,12 +13,13 @@ import {
   shQuote,
 } from './config';
 
-// Embedded device-side scripts (injected at build time from mihomo.service, update-sub.sh, scripts/install-core.sh)
+// Embedded device-side scripts (injected at build time from mihomo.service, update-sub.sh, scripts/install-core.sh, scripts/update-plugin.sh)
 export const SERVICE_SCRIPT_B64: string = __SERVICE_SCRIPT_B64__;
 export const UPDATE_SUB_SCRIPT_B64: string = __UPDATE_SUB_SCRIPT_B64__;
 export const INSTALL_CORE_SCRIPT_B64: string = __INSTALL_CORE_SCRIPT_B64__;
+export const UPDATE_PLUGIN_SCRIPT_B64: string = __UPDATE_PLUGIN_SCRIPT_B64__;
 
-export const INIT_DIRS_SH = `mkdir -p ${ROOT}/bin ${CONFIG_DIR} ${ROOT}/scripts ${ROOT}/run ${ROOT}/tmp ${SUB_DIR} ${DASHBOARD_DIR} ${LOG_DIR}`;
+export const INIT_DIRS_SH = `mkdir -p ${ROOT}/bin ${CONFIG_DIR} ${ROOT}/scripts ${ROOT}/run ${ROOT}/tmp ${SUB_DIR} ${DASHBOARD_DIR} ${LOG_DIR} ${PLUGIN_DIR}`;
 
 export const WRITE_SCRIPTS_SH = `
     echo ${shQuote(SERVICE_SCRIPT_B64)} | base64 -d > ${SERVICE}

@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,17 +28,23 @@ export interface MockEnv {
     LOG: string;
     SUB_LOG: string;
     INSTALL_LOG: string;
+    PLUGIN_LOG: string;
     CURL: string;
   };
+  mockPluginV990: string;
+  mockPluginV990Sha: string;
   getHits: () => string[];
   cleanup: () => void;
 }
 
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const pluginPath = path.join(repoRoot, 'mihomo-plugin.js');
+export const pluginPath = path.join(repoRoot, 'dist', 'mihomo-plugin-no-update.js');
+export const loaderPath = path.join(repoRoot, 'dist', 'mihomo-plugin-auto-update.js');
+export const manifestPath = path.join(repoRoot, 'dist', 'manifest.json');
 export const servicePath = path.join(repoRoot, 'mihomo.service');
 export const updateSubPath = path.join(repoRoot, 'update-sub.sh');
 export const installCorePath = path.join(repoRoot, 'scripts', 'install-core.sh');
+export const updatePluginPath = path.join(repoRoot, 'scripts', 'update-plugin.sh');
 
 export const runAsync = (cmd: string, args: string[], opts: RunOptions = {}): Promise<RunResult> =>
   new Promise((resolve) => {
@@ -94,6 +101,47 @@ export const createMockEnv = (): MockEnv => {
   const hitsLog = path.join(httpFixtureDir, 'hits.log');
   const gzAssetPath = path.join(httpFixtureDir, 'mihomo-android-arm64-v8-v1.19.99.gz');
   fs.writeFileSync(gzAssetPath, zlib.gzipSync(Buffer.from(makeMockMihomoScript('v1.19.99-mirror'))));
+
+  const mockPluginV990 = [
+    '// Mock updated plugin bundle',
+    '// Version: v9.9.0',
+    '//<script>',
+    'globalThis.__MOCK_PLUGIN_LOADED__ = "v9.9.0-中文测试";',
+    '//</script>',
+    '',
+  ].join('\n');
+  const mockPluginV990Sha = createHash('sha256').update(Buffer.from(mockPluginV990, 'utf8')).digest('hex');
+  const mockPluginV990Path = path.join(httpFixtureDir, 'mihomo-plugin-v9.9.0.js');
+  fs.writeFileSync(mockPluginV990Path, mockPluginV990, 'utf8');
+
+  const mockManifestV990 = JSON.stringify({
+    schemaVersion: 1,
+    version: '9.9.0',
+    tag: 'v9.9.0',
+    file: 'mihomo-plugin-no-update.js',
+    size: Buffer.byteLength(mockPluginV990, 'utf8'),
+    sha256: mockPluginV990Sha,
+  }, null, 2);
+
+  const mockManifestV991BadSha = JSON.stringify({
+    schemaVersion: 1,
+    version: '9.9.1',
+    tag: 'v9.9.1',
+    file: 'mihomo-plugin-no-update.js',
+    size: Buffer.byteLength(mockPluginV990, 'utf8'),
+    sha256: '0'.repeat(64),
+  }, null, 2);
+
+  const mockBadHtmlPlugin = '<html><body>Bad plugin payload without script tags at all padding padding padding</body></html>';
+  const mockBadHtmlSha = createHash('sha256').update(Buffer.from(mockBadHtmlPlugin, 'utf8')).digest('hex');
+  const mockManifestV992BadHtml = JSON.stringify({
+    schemaVersion: 1,
+    version: '9.9.2',
+    tag: 'v9.9.2',
+    file: 'mihomo-plugin-no-update.js',
+    size: Buffer.byteLength(mockBadHtmlPlugin, 'utf8'),
+    sha256: mockBadHtmlSha,
+  }, null, 2);
 
   // Mock iptables
   fs.writeFileSync(
@@ -189,6 +237,37 @@ if (url.startsWith('https://mirror2.test/')) {
     else process.stdout.write(buf);
     process.exit(0);
   }
+  if (url.includes('/UFI-mihomo/releases/')) {
+    const sendText = (text) => {
+      if (outFile) fs.writeFileSync(outFile, text);
+      else process.stdout.write(text);
+      process.exit(0);
+    };
+    if (url.endsWith('/latest/download/manifest.json') || url.endsWith('/download/v9.9.0/manifest.json')) {
+      sendText(${JSON.stringify(mockManifestV990)});
+    }
+    if (url.endsWith('/download/v9.9.0/mihomo-plugin-no-update.js')) {
+      sendText(fs.readFileSync(${JSON.stringify(mockPluginV990Path)}, 'utf8'));
+    }
+    if (url.endsWith('/download/v9.9.1/manifest.json')) {
+      sendText(${JSON.stringify(mockManifestV991BadSha)});
+    }
+    if (url.endsWith('/download/v9.9.1/mihomo-plugin-no-update.js')) {
+      sendText(fs.readFileSync(${JSON.stringify(mockPluginV990Path)}, 'utf8'));
+    }
+    if (url.endsWith('/download/v9.9.2/manifest.json')) {
+      sendText(${JSON.stringify(mockManifestV992BadHtml)});
+    }
+    if (url.endsWith('/download/v9.9.2/mihomo-plugin-no-update.js')) {
+      sendText(${JSON.stringify(mockBadHtmlPlugin)});
+    }
+    if (url.endsWith('/releases/latest')) {
+      const eff = 'https://mirror2.test/https://github.com/sdrpsps/UFI-mihomo/releases/tag/v9.9.0';
+      if (outFile && outFile !== '/dev/null') fs.writeFileSync(outFile, '<a href="/sdrpsps/UFI-mihomo/releases/tag/v9.9.0">v9.9.0</a>');
+      if (writeOut === '%{url_effective}') process.stdout.write(eff);
+      process.exit(0);
+    }
+  }
   process.exit(22);
 }
 
@@ -260,6 +339,7 @@ process.exit(22);
     LOG: path.join(tmpDir, 'mihomo.log'),
     SUB_LOG: path.join(tmpDir, 'mihomo-sub.log'),
     INSTALL_LOG: path.join(tmpDir, 'mihomo-install.log'),
+    PLUGIN_LOG: path.join(tmpDir, 'mihomo-plugin-update.log'),
     MIHOMO_START_WAIT: '1',
     CURL: mockCurlPath,
   };
@@ -279,5 +359,17 @@ process.exit(22);
     fs.rmSync(tmpDir, { recursive: true, force: true });
   };
 
-  return { tmpDir, mockBinDir, rootDir, uploadRoot, iptablesLog, ipLog, baseEnv, getHits, cleanup };
+  return {
+    tmpDir,
+    mockBinDir,
+    rootDir,
+    uploadRoot,
+    iptablesLog,
+    ipLog,
+    baseEnv,
+    mockPluginV990,
+    mockPluginV990Sha,
+    getHits,
+    cleanup,
+  };
 };

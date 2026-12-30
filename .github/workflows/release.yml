@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify tag matches package.json version
+        run: |
+          PKG_VER=$(node -p "require('./package.json').version")
+          EXPECTED_TAG="v${PKG_VER}"
+          if [ "$GITHUB_REF_NAME" != "$EXPECTED_TAG" ]; then
+            echo "ERROR: Tag $GITHUB_REF_NAME does not match package.json version ($EXPECTED_TAG)"
+            exit 1
+          fi
+
+      - name: Run full verification and build dist/
+        run: pnpm run verify
+
+      - name: Verify manifest checksums and generate SHA256SUMS.txt
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+            const manifest = JSON.parse(fs.readFileSync("dist/manifest.json", "utf8"));
+            const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync("dist/" + f)).digest("hex");
+            if (sha(manifest.file) !== manifest.sha256) throw new Error("mihomo-plugin-no-update.js sha256 mismatch");
+            if (sha(manifest.loaderFile) !== manifest.loaderSha256) throw new Error("mihomo-plugin-auto-update.js sha256 mismatch");
+          '
+          (cd dist && sha256sum mihomo-plugin-auto-update.js mihomo-plugin-no-update.js manifest.json > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Prepare release notes
+        run: |
+          VERSION="${GITHUB_REF_NAME}"
+          NOTES_FILE="release-notes.md"
+          awk -v hdr="## [${VERSION}]" '
+            index($0, hdr) == 1 { capture=1; next }
+            capture && /^## \[/ { exit }
+            capture { print }
+          ' CHANGELOG.md > "$NOTES_FILE" || true
+          if [ ! -s "$NOTES_FILE" ]; then
+            echo "Release ${VERSION}" > "$NOTES_FILE"
+          fi
+          cat >> "$NOTES_FILE" <<'EOF'
+
+### 安装产物说明
+- **`mihomo-plugin-auto-update.js`（推荐 · 自带更新版）**：首次在 UFI Tools 插件设置导入一次，此后在插件面板点击「更新插件」即可在线更新并刷新生效，加载失败自动回退 `.bak`。
+- **`mihomo-plugin-no-update.js`（不带更新版）**：离线直接导入使用，或用于手动上传更新。
+- **`manifest.json`**：版本清单与 SHA-256 校验值（供插件自更新流程校验）。
+- **`SHA256SUMS.txt`**：全部发布产物的 SHA-256 校验文件。
+EOF
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/mihomo-plugin-auto-update.js dist/mihomo-plugin-no-update.js dist/manifest.json dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              dist/mihomo-plugin-auto-update.js dist/mihomo-plugin-no-update.js dist/manifest.json dist/SHA256SUMS.txt \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file release-notes.md
+          fi

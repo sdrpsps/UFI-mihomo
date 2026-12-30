@@ -14,7 +14,11 @@ subscriptions.json
 install.json
 sub_status.json
 
+# Build output
+dist/
+
 # Node / Editor
 node_modules/
+.pnpm-store/
 .vscode/
 .idea/

@@ -8,6 +8,7 @@ interface PluginEnvConfig {
   LOG?: string;
   SUB_LOG?: string;
   INSTALL_LOG?: string;
+  PLUGIN_LOG?: string;
   BOOT?: string;
   CURL?: string;
   UPLOAD_ROOT?: string;
@@ -17,7 +18,22 @@ interface PluginEnvConfig {
   DNS_PORT?: number;
   GITHUB_RELEASE_BASE?: string;
   GITHUB_API_LATEST?: string;
+  PLUGIN_REPO?: string;
+  PLUGIN_RELEASE_BASE?: string;
+  PLUGIN_API_LATEST?: string;
   MIRROR_PRESETS?: MirrorPreset[];
+}
+
+interface PluginManifest {
+  schemaVersion: number;
+  version: string;
+  tag: string;
+  file: string;
+  size: number;
+  sha256: string;
+  loaderFile?: string;
+  loaderSize?: number;
+  loaderSha256?: string;
 }
 
 interface ShellResult {
@@ -101,11 +117,18 @@ interface BackgroundTaskResult {
 interface Window {
   UFI_DATA?: { lan_ipaddr?: string };
   __MIHOMO_PLUGIN_CONFIG__?: PluginEnvConfig;
+  __MIHOMO_LOADER_ACTIVE__?: boolean;
+  __MIHOMO_LOADER_VERSION__?: string;
+  __MIHOMO_LOADER_FALLBACK__?: boolean;
+  __MIHOMO_PLUGIN_BOOT__?: Promise<void>;
+  __MIHOMO_PLUGIN_BOOT_ERROR__?: unknown;
 }
 
+declare const __PLUGIN_VERSION__: string;
 declare const __SERVICE_SCRIPT_B64__: string;
 declare const __UPDATE_SUB_SCRIPT_B64__: string;
 declare const __INSTALL_CORE_SCRIPT_B64__: string;
+declare const __UPDATE_PLUGIN_SCRIPT_B64__: string;
 
 declare const UFI_DATA: { lan_ipaddr: string };
 declare const KANO_baseURL: string;

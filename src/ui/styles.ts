@@ -29,6 +29,40 @@ const PLUGIN_CSS = `
 .mh-panel-title {
   margin: 6px 0;
 }
+.mh-ver-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--mh-info);
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 999px;
+  vertical-align: middle;
+}
+.mh-meta-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mh-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  line-height: 1.4;
+  flex-wrap: wrap;
+}
+.mh-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: var(--mh-success);
+  background: rgba(52, 211, 153, 0.14);
+  border-radius: 4px;
+}
 .mh-actions {
   padding: 10px;
   display: flex;
