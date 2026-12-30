@@ -38,8 +38,7 @@ export interface MockEnv {
 }
 
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const pluginPath = path.join(repoRoot, 'dist', 'mihomo-plugin-no-update.js');
-export const loaderPath = path.join(repoRoot, 'dist', 'mihomo-plugin-auto-update.js');
+export const pluginPath = path.join(repoRoot, 'dist', 'mihomo-plugin.js');
 export const manifestPath = path.join(repoRoot, 'dist', 'manifest.json');
 export const servicePath = path.join(repoRoot, 'device', 'mihomo.service');
 export const updateSubPath = path.join(repoRoot, 'device', 'update-sub.sh');
@@ -103,6 +102,7 @@ export const createMockEnv = (): MockEnv => {
   fs.writeFileSync(gzAssetPath, zlib.gzipSync(Buffer.from(makeMockMihomoScript('v1.19.99-mirror'))));
 
   const mockPluginV990 = [
+    '// [UFI-MIHOMO-PLUGIN]',
     '// Mock updated plugin bundle',
     '// Version: v9.9.0',
     '//<script>',
@@ -118,7 +118,7 @@ export const createMockEnv = (): MockEnv => {
     schemaVersion: 1,
     version: '9.9.0',
     tag: 'v9.9.0',
-    file: 'mihomo-plugin-no-update.js',
+    file: 'mihomo-plugin.js',
     size: Buffer.byteLength(mockPluginV990, 'utf8'),
     sha256: mockPluginV990Sha,
   }, null, 2);
@@ -127,7 +127,7 @@ export const createMockEnv = (): MockEnv => {
     schemaVersion: 1,
     version: '9.9.1',
     tag: 'v9.9.1',
-    file: 'mihomo-plugin-no-update.js',
+    file: 'mihomo-plugin.js',
     size: Buffer.byteLength(mockPluginV990, 'utf8'),
     sha256: '0'.repeat(64),
   }, null, 2);
@@ -138,7 +138,7 @@ export const createMockEnv = (): MockEnv => {
     schemaVersion: 1,
     version: '9.9.2',
     tag: 'v9.9.2',
-    file: 'mihomo-plugin-no-update.js',
+    file: 'mihomo-plugin.js',
     size: Buffer.byteLength(mockBadHtmlPlugin, 'utf8'),
     sha256: mockBadHtmlSha,
   }, null, 2);
@@ -246,19 +246,19 @@ if (url.startsWith('https://mirror2.test/')) {
     if (url.endsWith('/latest/download/manifest.json') || url.endsWith('/download/v9.9.0/manifest.json')) {
       sendText(${JSON.stringify(mockManifestV990)});
     }
-    if (url.endsWith('/download/v9.9.0/mihomo-plugin-no-update.js')) {
+    if (url.endsWith('/download/v9.9.0/mihomo-plugin.js')) {
       sendText(fs.readFileSync(${JSON.stringify(mockPluginV990Path)}, 'utf8'));
     }
     if (url.endsWith('/download/v9.9.1/manifest.json')) {
       sendText(${JSON.stringify(mockManifestV991BadSha)});
     }
-    if (url.endsWith('/download/v9.9.1/mihomo-plugin-no-update.js')) {
+    if (url.endsWith('/download/v9.9.1/mihomo-plugin.js')) {
       sendText(fs.readFileSync(${JSON.stringify(mockPluginV990Path)}, 'utf8'));
     }
     if (url.endsWith('/download/v9.9.2/manifest.json')) {
       sendText(${JSON.stringify(mockManifestV992BadHtml)});
     }
-    if (url.endsWith('/download/v9.9.2/mihomo-plugin-no-update.js')) {
+    if (url.endsWith('/download/v9.9.2/mihomo-plugin.js')) {
       sendText(${JSON.stringify(mockBadHtmlPlugin)});
     }
     if (url.endsWith('/releases/latest')) {

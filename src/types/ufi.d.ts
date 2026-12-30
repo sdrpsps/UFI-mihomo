@@ -31,9 +31,6 @@ interface PluginManifest {
   file: string;
   size: number;
   sha256: string;
-  loaderFile?: string;
-  loaderSize?: number;
-  loaderSha256?: string;
 }
 
 interface ShellResult {
@@ -117,11 +114,6 @@ interface BackgroundTaskResult {
 interface Window {
   UFI_DATA?: { lan_ipaddr?: string };
   __MIHOMO_PLUGIN_CONFIG__?: PluginEnvConfig;
-  __MIHOMO_LOADER_ACTIVE__?: boolean;
-  __MIHOMO_LOADER_VERSION__?: string;
-  __MIHOMO_LOADER_FALLBACK__?: boolean;
-  __MIHOMO_PLUGIN_BOOT__?: Promise<void>;
-  __MIHOMO_PLUGIN_BOOT_ERROR__?: unknown;
 }
 
 declare const __PLUGIN_VERSION__: string;

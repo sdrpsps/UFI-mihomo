@@ -126,26 +126,30 @@ export interface PluginHarness {
   doc: MockDocument;
   toasts: ToastEntry[];
   fixedToasts: Map<string, FixedToastModal>;
+  storage: Map<string, string>;
   getBtn: (label: string) => MockElement;
   coreInput: MockElement;
   configInput: MockElement;
   pluginInput: MockElement;
   reloadCount: () => number;
+  getCustomHead: () => string;
 }
 
-export interface MountHarnessOptions {
-  loaderActive?: boolean;
-  loaderFallback?: boolean;
-}
-
-export const mountPluginHarness = async (
-  env: MockEnv,
-  opts: MountHarnessOptions = {},
-): Promise<PluginHarness> => {
+export const mountPluginHarness = async (env: MockEnv): Promise<PluginHarness> => {
   const toasts: ToastEntry[] = [];
   const fixedToasts = new Map<string, FixedToastModal>();
   let uploadSeq = 0;
   let reloads = 0;
+
+  const pluginJs = fs.readFileSync(pluginPath, 'utf8');
+  const siblingBlock = [
+    '<!-- [KANO_PLUGIN_START] 电信流量查询.js -->',
+    '//<script>',
+    'window.__SIBLING_PLUGIN__ = "保留不变";',
+    '//</script>',
+    '<!-- [KANO_PLUGIN_END] 电信流量查询.js -->',
+  ].join('\n');
+  let customHeadText = `${siblingBlock}\n\n\n\n<!-- [KANO_PLUGIN_START] mihomo-plugin.js -->\n${pluginJs.trim()}\n<!-- [KANO_PLUGIN_END] mihomo-plugin.js -->\n\n\n\n`;
 
   let anchor!: MockElement;
   const doc: MockDocument = {
@@ -164,8 +168,25 @@ export const mountPluginHarness = async (
   anchor = doc.createElement('div');
 
   const store = new Map<string, string>();
-  const mockFetch = async (url: string | URL, init: { method?: string; body?: FormData } = {}) => {
-    if (String(url).endsWith('/upload_img') && init.method === 'POST' && init.body) {
+  const mockFetch = async (url: string | URL, init: { method?: string; body?: FormData | string } = {}) => {
+    const urlStr = String(url);
+    if (urlStr.endsWith('/get_custom_head') && (!init.method || init.method === 'GET')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ text: customHeadText }),
+      };
+    }
+    if (urlStr.endsWith('/set_custom_head') && init.method === 'POST' && typeof init.body === 'string') {
+      const parsed = JSON.parse(init.body) as { text?: string };
+      customHeadText = typeof parsed.text === 'string' ? parsed.text : '';
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ result: 'success' }),
+      };
+    }
+    if (urlStr.endsWith('/upload_img') && init.method === 'POST' && init.body instanceof FormData) {
       uploadSeq += 1;
       const file = init.body.get('file') as File;
       const buf = Buffer.from(await file.arrayBuffer());
@@ -178,7 +199,7 @@ export const mountPluginHarness = async (
         json: async () => ({ url: `/uploads/${fname}` }),
       };
     }
-    throw new Error(`Unexpected fetch: ${String(url)}`);
+    throw new Error(`Unexpected fetch: ${urlStr}`);
   };
 
   const sandboxGlobals: Record<string, unknown> = {
@@ -189,8 +210,6 @@ export const mountPluginHarness = async (
           reloads += 1;
         },
       },
-      __MIHOMO_LOADER_ACTIVE__: !!opts.loaderActive,
-      __MIHOMO_LOADER_FALLBACK__: !!opts.loaderFallback,
       __MIHOMO_PLUGIN_CONFIG__: {
         ROOT: env.rootDir,
         LOG: env.baseEnv.LOG,
@@ -219,6 +238,9 @@ export const mountPluginHarness = async (
       getItem: (k: string) => (store.has(k) ? store.get(k) ?? null : null),
       setItem: (k: string, v: string) => {
         store.set(k, String(v));
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
       },
     },
     createToast: (msg: string, color = '') => {
@@ -254,9 +276,8 @@ export const mountPluginHarness = async (
     clearInterval: globalThis.clearInterval,
   };
 
-  const pluginJs = fs.readFileSync(pluginPath, 'utf8');
   const scriptMatch = pluginJs.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(scriptMatch, 'mihomo-plugin-no-update.js must contain <script>...</script>');
+  assert.ok(scriptMatch, 'mihomo-plugin.js must contain <script>...</script>');
   const keys = Object.keys(sandboxGlobals);
   const runner = new Function(...keys, scriptMatch[1]) as (...args: unknown[]) => unknown;
   runner(...keys.map((k) => sandboxGlobals[k]));
@@ -277,5 +298,16 @@ export const mountPluginHarness = async (
   const pluginInput = actionsBox.children.find((c) => c.tagName === 'INPUT' && c.accept.includes('.js'));
   assert.ok(pluginInput, 'pluginInput must exist');
 
-  return { doc, toasts, fixedToasts, getBtn, coreInput, configInput, pluginInput, reloadCount: () => reloads };
+  return {
+    doc,
+    toasts,
+    fixedToasts,
+    storage: store,
+    getBtn,
+    coreInput,
+    configInput,
+    pluginInput,
+    reloadCount: () => reloads,
+    getCustomHead: () => customHeadText,
+  };
 };

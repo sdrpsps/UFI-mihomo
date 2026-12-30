@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import type { MockElement } from './helpers/dom-harness.ts';
 import { mountPluginHarness } from './helpers/dom-harness.ts';
-import { createMockEnv, repoRoot, runAsync, updatePluginPath } from './helpers/mock-env.ts';
+import { createMockEnv, pluginPath, repoRoot, runAsync, updatePluginPath } from './helpers/mock-env.ts';
 
 const mustQuery = (el: MockElement, sel: string): MockElement => {
   const found = el.querySelector(sel);
@@ -13,7 +13,7 @@ const mustQuery = (el: MockElement, sel: string): MockElement => {
   return found;
 };
 
-test('compareSemver orders stable and prerelease versions accurately', async () => {
+const loadPluginUpdateModule = async () => {
   const built = await esbuild.build({
     entryPoints: [path.join(repoRoot, 'src', 'plugin-update.ts')],
     bundle: true,
@@ -29,10 +29,18 @@ test('compareSemver orders stable and prerelease versions accurately', async () 
     },
   });
   const dataUrl = `data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text, 'utf8').toString('base64')}`;
-  const mod = (await import(dataUrl)) as {
+  return (await import(dataUrl)) as {
     compareSemver: (a: string, b: string) => number;
     extractPluginScript: (src: string) => string | null;
+    replaceMihomoPluginInCustomHead: (
+      customHead: string,
+      nextSource: string,
+    ) => { ok: boolean; nextCustomHead?: string; previousContent?: string; pluginName?: string; error?: string };
   };
+};
+
+test('compareSemver & extractPluginScript work accurately', async () => {
+  const mod = await loadPluginUpdateModule();
 
   assert.equal(mod.compareSemver('v1.2.0', '1.1.9'), 1);
   assert.equal(mod.compareSemver('1.0.0', 'v1.0.0'), 0);
@@ -44,6 +52,62 @@ test('compareSemver orders stable and prerelease versions accurately', async () 
   assert.equal(mod.extractPluginScript('<html><body>bad</body></html>'), null);
   assert.equal(mod.extractPluginScript('//<script>\nfunction broken( {\n//</script>'), null);
   assert.ok(mod.extractPluginScript('//<script>\nconst ok = 1;\n//</script>'));
+});
+
+test('replaceMihomoPluginInCustomHead preserves siblings, handles $& safely, normalizes legacy names & guards edge cases', async () => {
+  const mod = await loadPluginUpdateModule();
+  const sibling = '<!-- [KANO_PLUGIN_START] 电信流量查询.js -->\n//<script>\nconst s = "keep";\n//</script>\n<!-- [KANO_PLUGIN_END] 电信流量查询.js -->';
+  const oldMihomo = '// [UFI-MIHOMO-PLUGIN]\n// Version: v1.0.0\n//<script>\nconst oldVal = 1;\n//</script>';
+  const nextMihomo = '// [UFI-MIHOMO-PLUGIN]\n// Version: v2.0.0\n//<script>\nconst tricky = "$& $\' $1";\n//</script>\n';
+
+  // 1) Normal replacement preserves sibling byte-for-byte and keeps special $ sequences verbatim
+  const head1 = `${sibling}\n\n\n\n<!-- [KANO_PLUGIN_START] mihomo-plugin.js -->\n${oldMihomo}\n<!-- [KANO_PLUGIN_END] mihomo-plugin.js -->\n\n\n\n`;
+  const r1 = mod.replaceMihomoPluginInCustomHead(head1, nextMihomo);
+  assert.equal(r1.ok, true);
+  assert.equal(r1.pluginName, 'mihomo-plugin.js');
+  assert.equal(r1.previousContent, oldMihomo);
+  assert.ok(r1.nextCustomHead?.startsWith(sibling));
+  assert.ok(r1.nextCustomHead?.includes('const tricky = "$& $\' $1";'));
+
+  // 2) Normalizes legacy auto-update / no-update names to mihomo-plugin.js
+  for (const legacyName of ['mihomo-plugin-auto-update.js', 'mihomo-plugin-no-update.js']) {
+    const legacyHead = `<!-- [KANO_PLUGIN_START] ${legacyName} -->\n${oldMihomo}\n<!-- [KANO_PLUGIN_END] ${legacyName} -->`;
+    const rl = mod.replaceMihomoPluginInCustomHead(legacyHead, nextMihomo);
+    assert.equal(rl.ok, true);
+    assert.equal(rl.pluginName, 'mihomo-plugin.js');
+    assert.ok(rl.nextCustomHead?.includes('[KANO_PLUGIN_START] mihomo-plugin.js'));
+    assert.ok(rl.nextCustomHead?.includes('[KANO_PLUGIN_END] mihomo-plugin.js'));
+  }
+
+  // 3) Preserves custom plugin name
+  const customHead = `<!-- [KANO_PLUGIN_START] my-mihomo-custom.js -->\n${oldMihomo}\n<!-- [KANO_PLUGIN_END] my-mihomo-custom.js -->`;
+  const rc = mod.replaceMihomoPluginInCustomHead(customHead, nextMihomo);
+  assert.equal(rc.ok, true);
+  assert.equal(rc.pluginName, 'my-mihomo-custom.js');
+
+  // 4) Ignores disabled mihomo block when one enabled mihomo block exists
+  const disabledBlock = `<!-- [KANO_PLUGIN_START] old.js -->\n<!-- [kano_disabled]\n${oldMihomo}\n[kano_disabled] -->\n<!-- [KANO_PLUGIN_END] old.js -->`;
+  const mixedHead = `${disabledBlock}\n<!-- [KANO_PLUGIN_START] mihomo-plugin.js -->\n${oldMihomo}\n<!-- [KANO_PLUGIN_END] mihomo-plugin.js -->`;
+  const rm = mod.replaceMihomoPluginInCustomHead(mixedHead, nextMihomo);
+  assert.equal(rm.ok, true);
+  assert.ok(rm.nextCustomHead?.includes(disabledBlock), 'Disabled block must remain untouched');
+
+  // 5) Rejects duplicate enabled mihomo blocks
+  const dupHead = `<!-- [KANO_PLUGIN_START] a.js -->\n${oldMihomo}\n<!-- [KANO_PLUGIN_END] a.js -->\n<!-- [KANO_PLUGIN_START] b.js -->\n${oldMihomo}\n<!-- [KANO_PLUGIN_END] b.js -->`;
+  const rd = mod.replaceMihomoPluginInCustomHead(dupHead, nextMihomo);
+  assert.equal(rd.ok, false);
+  assert.match(rd.error || '', /多个已启用/);
+
+  // 6) Rejects missing mihomo block when other plugins exist
+  const rmMissing = mod.replaceMihomoPluginInCustomHead(sibling, nextMihomo);
+  assert.equal(rmMissing.ok, false);
+  assert.match(rmMissing.error || '', /未在 UFI Tools/);
+
+  // 7) Supports single raw mihomo plugin with no block markers
+  const rawRes = mod.replaceMihomoPluginInCustomHead(oldMihomo, nextMihomo);
+  assert.equal(rawRes.ok, true);
+  assert.equal(rawRes.previousContent, oldMihomo);
+  assert.equal(rawRes.nextCustomHead, `${nextMihomo.trim()}\n`);
 });
 
 test('update-plugin.sh: check fallback, atomic update + .bak, SHA-256 mismatch & HTML rejection', async () => {
@@ -98,17 +162,16 @@ test('update-plugin.sh: check fallback, atomic update + .bak, SHA-256 mismatch &
   }
 });
 
-test('Frontend E2E: Plugin update dialog -> check -> online update -> rollback -> offline upload', async () => {
+test('Frontend E2E: In-place UFI Tools plugin update -> check -> online update -> rollback -> offline upload', async () => {
   const env = createMockEnv();
   try {
     const pluginDir = path.join(env.rootDir, 'plugin');
     const targetFile = path.join(pluginDir, 'mihomo-plugin.js');
     const backupFile = `${targetFile}.bak`;
-    fs.mkdirSync(pluginDir, { recursive: true });
-    const v1Content = '// Version: v1.0.0\n//<script>\nvar INITIAL_V1 = true;\n//</script>\n';
-    fs.writeFileSync(targetFile, v1Content, 'utf8');
+    const initialPluginText = fs.readFileSync(pluginPath, 'utf8').trim();
+    const siblingSnippet = '<!-- [KANO_PLUGIN_START] 电信流量查询.js -->\n//<script>\nwindow.__SIBLING_PLUGIN__ = "保留不变";\n//</script>\n<!-- [KANO_PLUGIN_END] 电信流量查询.js -->';
 
-    const ui = await mountPluginHarness(env, { loaderActive: true });
+    const ui = await mountPluginHarness(env);
 
     // 1) Open "更新插件" -> click "检查更新"
     await ui.getBtn('更新插件').click();
@@ -127,8 +190,10 @@ test('Frontend E2E: Plugin update dialog -> check -> online update -> rollback -
     clearInterval(dismissTimer);
 
     assert.equal(fs.readFileSync(targetFile, 'utf8'), env.mockPluginV990);
-    assert.equal(fs.readFileSync(backupFile, 'utf8'), v1Content);
-    assert.equal(ui.reloadCount(), 1, 'Reload should trigger when user confirms in loader mode');
+    assert.equal(fs.readFileSync(backupFile, 'utf8'), initialPluginText, 'Previous plugin must be backed up to .bak');
+    assert.ok(ui.getCustomHead().includes(siblingSnippet), 'Sibling plugin must be preserved byte-for-byte on online update');
+    assert.ok(ui.getCustomHead().includes(env.mockPluginV990.trim()), 'Updated plugin must be written into UFI Tools custom_head');
+    assert.equal(ui.reloadCount(), 1, 'Reload should trigger when user confirms');
 
     // 3) Reopen dialog -> rollback button must exist -> click rollback
     await ui.getBtn('更新插件').click();
@@ -141,25 +206,27 @@ test('Frontend E2E: Plugin update dialog -> check -> online update -> rollback -
     }, 100);
     await rbPromise;
     clearInterval(rbTimer);
-    assert.equal(fs.readFileSync(targetFile, 'utf8'), v1Content, 'Rollback must restore .bak content');
+    assert.ok(ui.getCustomHead().includes(siblingSnippet), 'Sibling plugin must be preserved byte-for-byte on rollback');
+    assert.ok(ui.getCustomHead().includes(initialPluginText), 'Rollback must restore .bak content into UFI Tools custom_head');
 
     // 4) Offline upload: invalid file rejected
     const badFile = new File(['not javascript'], 'bad.js', { type: 'text/javascript' });
     await ui.pluginInput.onchange?.({ target: { files: [badFile] } });
     assert.ok(ui.toasts.some((t) => t.color === 'red' && t.msg.includes('无效的插件文件')));
-    assert.equal(fs.readFileSync(targetFile, 'utf8'), v1Content);
+    assert.ok(ui.getCustomHead().includes(initialPluginText));
 
-    // 5) Offline upload: valid plugin replaces target and backs up old
-    const goodUploadText = '// Version: v8.8.8\n//<script>\nvar OFFLINE_V8 = true;\n//</script>\n';
-    const goodFile = new File([goodUploadText], 'mihomo-plugin-no-update.js', { type: 'text/javascript' });
+    // 5) Offline upload: valid plugin replaces mihomo block in custom_head and backs up old
+    const goodUploadText = '// [UFI-MIHOMO-PLUGIN]\n// Version: v8.8.8\n//<script>\nvar OFFLINE_V8 = true;\n//</script>\n';
+    const goodFile = new File([goodUploadText], 'mihomo-plugin.js', { type: 'text/javascript' });
     const upTimer = setInterval(() => {
       const reloadDlg = ui.fixedToasts.get('mihomo_plugin_reload');
       if (reloadDlg) mustQuery(reloadDlg.el, '.cancel').click();
     }, 100);
     await ui.pluginInput.onchange?.({ target: { files: [goodFile] } });
     clearInterval(upTimer);
-    assert.equal(fs.readFileSync(targetFile, 'utf8'), goodUploadText);
-    assert.equal(fs.readFileSync(backupFile, 'utf8'), v1Content);
+    assert.ok(ui.getCustomHead().includes(siblingSnippet), 'Sibling plugin must be preserved byte-for-byte on offline upload');
+    assert.ok(ui.getCustomHead().includes(goodUploadText.trim()), 'Offline upload must update UFI Tools custom_head');
+    assert.equal(fs.readFileSync(backupFile, 'utf8'), initialPluginText);
   } finally {
     env.cleanup();
   }

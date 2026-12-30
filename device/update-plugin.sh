@@ -81,7 +81,7 @@ parse_manifest() {
   MANIFEST_TAG=$(json_str "$MFILE" "tag")
   MANIFEST_FILE=$(json_str "$MFILE" "file")
   MANIFEST_SHA256=$(json_str "$MFILE" "sha256" | tr 'A-F' 'a-f')
-  if test -z "$MANIFEST_FILE"; then MANIFEST_FILE="mihomo-plugin-no-update.js"; fi
+  if test -z "$MANIFEST_FILE"; then MANIFEST_FILE="mihomo-plugin.js"; fi
   if test -z "$MANIFEST_TAG" && test -n "$MANIFEST_VERSION"; then
     case "$MANIFEST_VERSION" in
       v*) MANIFEST_TAG="$MANIFEST_VERSION" ;;

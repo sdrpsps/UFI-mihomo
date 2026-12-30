@@ -115,30 +115,207 @@ export const readDevicePluginInfo = async (): Promise<DevicePluginInfo> => {
   };
 };
 
-const isLoaderMode = (): boolean => typeof window !== 'undefined' && !!window.__MIHOMO_LOADER_ACTIVE__;
+const joinToken = (...parts: string[]): string => parts.join('');
+const KANO_START_TOKEN = joinToken('[', 'KANO_PLUGIN_START', ']');
+const KANO_END_TOKEN = joinToken('[', 'KANO_PLUGIN_END', ']');
+const KANO_DISABLED_TOKEN = joinToken('[', 'kano_disabled', ']');
+const HTML_COMMENT_OPEN = joinToken('<!', '--');
+const HTML_COMMENT_CLOSE = joinToken('--', '>');
+const MIHOMO_IDENTITY_TOKEN = joinToken('// [', 'UFI-MIHOMO-PLUGIN', ']');
+const LEGACY_LOADER_TOKEN = joinToken('__MIHOMO_', 'LOADER_ACTIVE__');
 
-const promptReloadOrStandalone = async (title: string, versionLabel: string): Promise<void> => {
-  if (isLoaderMode()) {
-    const shouldReload = await confirmDialog(
-      'mihomo_plugin_reload',
-      title,
-      `插件已更新${versionLabel ? `（${escapeHtml(versionLabel)}）` : ''}。<br>刷新页面即可立即生效；若新版加载异常，将自动回退到上一版本（.bak）。`,
-      '立即刷新',
-      '稍后刷新',
-    );
-    if (shouldReload && typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
-      window.location.reload();
-    }
-    return;
-  }
-  await confirmDialog(
-    'mihomo_plugin_standalone_done',
-    '新版插件已下载到设备',
-    `文件已写入：<code>${escapeHtml(PLUGIN_FILE)}</code>${versionLabel ? `<br>版本：<b>${escapeHtml(versionLabel)}</b>` : ''}<br><br>` +
-      '当前运行的是<b>不带更新版</b>，刷新页面不会自动切换到设备端新版文件。<br>' +
-      '只需在 UFI Tools 插件设置中改用 <code>mihomo-plugin-auto-update.js</code>（自带更新版）导入一次，此后即可在插件内一键更新。',
-    '知道了',
+const extractVersionFromSource = (source: string): string => {
+  const m = String(source || '').match(/^\/\/\s*Version:\s*([^\s]+)/m);
+  return m ? m[1].trim() : '';
+};
+
+const isMihomoPluginContent = (content: string): boolean => (
+  content.includes(MIHOMO_IDENTITY_TOKEN)
+  || content.includes('id="KANO_MIHOMO"')
+  || content.includes('#KANO_MIHOMO')
+  || content.includes('Unofficial Mihomo (Clash Meta) plugin')
+  || content.includes(LEGACY_LOADER_TOKEN)
+);
+
+export interface ReplaceCustomHeadResult {
+  ok: boolean;
+  nextCustomHead?: string;
+  previousContent?: string;
+  pluginName?: string;
+  error?: string;
+}
+
+export const replaceMihomoPluginInCustomHead = (
+  customHead: string,
+  nextSource: string,
+): ReplaceCustomHeadResult => {
+  const raw = String(customHead || '');
+  const trimmedNext = String(nextSource || '').trim();
+  const blockRe = new RegExp(
+    HTML_COMMENT_OPEN
+      + '\\s*\\' + joinToken('[', 'KANO_PLUGIN_START', '\\]') + '\\s*(.*?)\\s*'
+      + HTML_COMMENT_CLOSE
+      + '([\\s\\S]*?)'
+      + HTML_COMMENT_OPEN
+      + '\\s*\\' + joinToken('[', 'KANO_PLUGIN_END', '\\]') + '\\s*\\1\\s*'
+      + HTML_COMMENT_CLOSE,
+    'g',
   );
+
+  interface ParsedBlock {
+    name: string;
+    content: string;
+    start: number;
+    end: number;
+    disabled: boolean;
+  }
+
+  const blocks: ParsedBlock[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = blockRe.exec(raw)) !== null) {
+    blocks.push({
+      name: match[1].trim(),
+      content: match[2].trim(),
+      start: match.index,
+      end: match.index + match[0].length,
+      disabled: match[2].includes(KANO_DISABLED_TOKEN),
+    });
+  }
+
+  if (blocks.length > 0) {
+    const matched = blocks.filter((b) => !b.disabled && isMihomoPluginContent(b.content));
+    if (matched.length === 0) {
+      return {
+        ok: false,
+        error: '未在 UFI Tools 插件配置中找到已启用的 mihomo 插件，为避免影响其他插件已取消写入',
+      };
+    }
+    if (matched.length > 1) {
+      return {
+        ok: false,
+        error: '检测到 UFI Tools 中存在多个已启用的 mihomo 插件，请先在「插件设置」中删除重复项后再更新',
+      };
+    }
+    const target = matched[0];
+    const nextName = (target.name === 'mihomo-plugin-auto-update.js' || target.name === 'mihomo-plugin-no-update.js')
+      ? 'mihomo-plugin.js'
+      : target.name;
+    const replacement = `${HTML_COMMENT_OPEN} ${KANO_START_TOKEN} ${nextName} ${HTML_COMMENT_CLOSE}\n${trimmedNext}\n${HTML_COMMENT_OPEN} ${KANO_END_TOKEN} ${nextName} ${HTML_COMMENT_CLOSE}`;
+    return {
+      ok: true,
+      nextCustomHead: raw.slice(0, target.start) + replacement + raw.slice(target.end),
+      previousContent: target.content,
+      pluginName: nextName,
+    };
+  }
+
+  const scriptOpenCount = (raw.match(/<[s]cript>/g) || []).length;
+  if (isMihomoPluginContent(raw) && scriptOpenCount === 1) {
+    return {
+      ok: true,
+      nextCustomHead: `${trimmedNext}\n`,
+      previousContent: raw.trim(),
+      pluginName: 'mihomo-plugin.js',
+    };
+  }
+
+  return {
+    ok: false,
+    error: '未在 UFI Tools 插件配置中识别到独立的 mihomo 插件块，为避免影响其他插件已取消写入',
+  };
+};
+
+const readUfiCustomHead = async (): Promise<string> => {
+  const response = await fetch(`${KANO_baseURL}/get_custom_head`, {
+    headers: { ...common_headers },
+  });
+  if (!response.ok) throw new Error(`读取 UFI Tools 插件配置失败（HTTP ${response.status}）`);
+  const data = (await response.json()) as { text?: string };
+  return typeof data?.text === 'string' ? data.text : '';
+};
+
+const writeUfiCustomHead = async (text: string): Promise<void> => {
+  const response = await fetch(`${KANO_baseURL}/set_custom_head`, {
+    method: 'POST',
+    headers: { ...common_headers },
+    body: JSON.stringify({ text }),
+  });
+  if (!response.ok) throw new Error(`保存 UFI Tools 插件配置失败（HTTP ${response.status}）`);
+  const data = (await response.json()) as { result?: string; error?: string };
+  if (data?.result !== 'success') {
+    throw new Error(data?.error || 'UFI Tools 插件保存接口未返回 success');
+  }
+};
+
+const decodeB64Utf8 = (b64: string): string => {
+  const bin = atob(b64.replace(/\s+/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bytes);
+};
+
+const readDevicePluginFile = async (filePath: string): Promise<string | null> => {
+  const marker = '__MH_B64__';
+  const end = '__MH_END__';
+  const res = await shell(
+    `if test -s ${shQuote(filePath)}; then printf '${marker}'; base64 < ${shQuote(filePath)}; printf '${end}'; fi`,
+    30000,
+  );
+  if (!res.success || !res.content) return null;
+  const raw = String(res.content);
+  const s = raw.indexOf(marker);
+  const e = s >= 0 ? raw.indexOf(end, s + marker.length) : -1;
+  if (s < 0 || e < 0) return null;
+  const b64 = raw.slice(s + marker.length, e).trim();
+  return b64 ? decodeB64Utf8(b64) : null;
+};
+
+const backupPluginSourceToDevice = async (content: string): Promise<void> => {
+  const file = new File([content], 'mihomo-plugin.js.bak', { type: 'text/javascript' });
+  const uploadedPath = await uploadFileToDevice(file);
+  const tmpBackup = `${PLUGIN_BACKUP_FILE}.tmp`;
+  const res = await shell(`
+    ${INIT_DIRS_SH}
+    rm -f ${shQuote(tmpBackup)}
+    mv ${shQuote(uploadedPath)} ${shQuote(tmpBackup)} || exit 1
+    chmod 644 ${shQuote(tmpBackup)}
+    mv ${shQuote(tmpBackup)} ${shQuote(PLUGIN_BACKUP_FILE)}
+  `, 60000);
+  if (!res.success) {
+    throw new Error(res.content || '备份旧版插件到设备失败');
+  }
+};
+
+const applyPluginToUfiTools = async (
+  nextSource: string,
+  options: { saveBackup?: boolean } = {},
+): Promise<string> => {
+  if (!extractPluginScript(nextSource)) {
+    throw new Error('无效的插件文件：必须包含语法正确的 script 标签');
+  }
+  const currentHead = await readUfiCustomHead();
+  const replaced = replaceMihomoPluginInCustomHead(currentHead, nextSource);
+  if (!replaced.ok || replaced.nextCustomHead === undefined) {
+    throw new Error(replaced.error || '替换 UFI Tools 插件配置失败');
+  }
+  if (options.saveBackup !== false && replaced.previousContent) {
+    await backupPluginSourceToDevice(replaced.previousContent);
+  }
+  await writeUfiCustomHead(replaced.nextCustomHead);
+  return extractVersionFromSource(nextSource);
+};
+
+const promptReload = async (title: string, versionLabel: string): Promise<void> => {
+  const shouldReload = await confirmDialog(
+    'mihomo_plugin_reload',
+    title,
+    `插件已写入 UFI Tools 配置${versionLabel ? `（${escapeHtml(versionLabel)}）` : ''}。<br>刷新页面即可立即生效。`,
+    '立即刷新',
+    '稍后刷新',
+  );
+  if (shouldReload && typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
+    window.location.reload();
+  }
 };
 
 export interface PluginCheckResult {
@@ -227,6 +404,7 @@ export UPDATE_PID_PATH=${shQuote(pidPath)}
 exec sh ${shQuote(scriptPath)} update
 `;
 
+  let applyOk = false;
   const result = await runBackgroundTask({
     modalId: 'mihomo_plugin_update_progress',
     lockKey: 'plugin-update',
@@ -251,15 +429,25 @@ exec sh ${shQuote(scriptPath)} update
     onFailure: (rc) => {
       createToast(`插件更新失败（退出码 ${rc}），请查看弹窗日志`, 'red');
     },
-    onSuccess: async ({ close }) => {
-      const info = await readDevicePluginInfo();
-      close();
-      createToast('mihomo 插件更新成功', 'green');
-      await promptReloadOrStandalone('插件更新完成', info.primaryVersion || customVersion);
+    onSuccess: async ({ close, statusEl }) => {
+      try {
+        statusEl.textContent = '正在备份旧版并写入 UFI Tools 插件配置…';
+        const downloaded = await readDevicePluginFile(PLUGIN_FILE);
+        if (!downloaded) throw new Error('下载完成但无法读取设备端新版插件文件');
+        const versionLabel = await applyPluginToUfiTools(downloaded, { saveBackup: true });
+        applyOk = true;
+        close();
+        createToast('mihomo 插件更新成功', 'green');
+        await promptReload('插件更新完成', versionLabel || customVersion);
+      } catch (error) {
+        close();
+        const message = error instanceof Error ? error.message : String(error);
+        createToast(`写入 UFI Tools 插件配置失败：<br>${escapeHtml(message)}`, 'red');
+      }
     },
   });
 
-  return result.ok;
+  return result.ok && applyOk;
 };
 
 export const installUploadedPlugin = async (file: File): Promise<boolean> => {
@@ -274,25 +462,10 @@ export const installUploadedPlugin = async (file: File): Promise<boolean> => {
     return false;
   }
   try {
-    createToast('正在上传并校验插件文件…');
-    const source = await uploadFileToDevice(file);
-    const stageFile = `${PLUGIN_DIR}/.mihomo-plugin.js.stage`;
-    const res = await shell(`
-      ${INIT_DIRS_SH}
-      rm -f ${shQuote(stageFile)}
-      mv ${shQuote(source)} ${shQuote(stageFile)} || exit 1
-      chmod 644 ${shQuote(stageFile)}
-      if test -s ${shQuote(PLUGIN_FILE)}; then
-        cp ${shQuote(PLUGIN_FILE)} ${shQuote(`${PLUGIN_BACKUP_FILE}.tmp`)}
-        chmod 644 ${shQuote(`${PLUGIN_BACKUP_FILE}.tmp`)}
-        mv ${shQuote(`${PLUGIN_BACKUP_FILE}.tmp`)} ${shQuote(PLUGIN_BACKUP_FILE)}
-      fi
-      mv ${shQuote(stageFile)} ${shQuote(PLUGIN_FILE)}
-    `, 60000);
-    if (!res.success) throw new Error(res.content || '替换插件文件失败');
-    const info = await readDevicePluginInfo();
-    createToast('离线插件已写入设备', 'green');
-    await promptReloadOrStandalone('离线插件更新完成', info.primaryVersion);
+    createToast('正在备份旧版并写入 UFI Tools 插件配置…');
+    const versionLabel = await applyPluginToUfiTools(text, { saveBackup: true });
+    createToast('离线插件已写入 UFI Tools', 'green');
+    await promptReload('离线插件更新完成', versionLabel);
     return true;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -303,43 +476,31 @@ export const installUploadedPlugin = async (file: File): Promise<boolean> => {
 
 export const rollbackPlugin = async (): Promise<boolean> => {
   if (!(await requireRoot())) return false;
-  const failedFile = `${PLUGIN_FILE}.failed`;
-  const res = await shell(`
-    if ! test -s ${shQuote(PLUGIN_BACKUP_FILE)}; then
-      echo '未找到可用的插件备份（.bak）'
-      exit 1
-    fi
-    OPEN_TAG='<''script>'
-    CLOSE_TAG='</''script>'
-    grep -q "$OPEN_TAG" ${shQuote(PLUGIN_BACKUP_FILE)} && grep -q "$CLOSE_TAG" ${shQuote(PLUGIN_BACKUP_FILE)} || {
-      echo '备份文件结构异常，已取消回滚'
-      exit 2
+  try {
+    const backupText = await readDevicePluginFile(PLUGIN_BACKUP_FILE);
+    if (!backupText) {
+      createToast('回滚失败：未找到可用的插件备份（.bak）', 'red');
+      return false;
     }
-    if test -s ${shQuote(PLUGIN_FILE)}; then
-      cp ${shQuote(PLUGIN_FILE)} ${shQuote(failedFile)}
-      chmod 644 ${shQuote(failedFile)}
-    fi
-    cp ${shQuote(PLUGIN_BACKUP_FILE)} ${shQuote(`${PLUGIN_FILE}.rollback`)}
-    chmod 644 ${shQuote(`${PLUGIN_FILE}.rollback`)}
-    mv ${shQuote(`${PLUGIN_FILE}.rollback`)} ${shQuote(PLUGIN_FILE)}
-  `, 30000);
-  if (!res.success) {
-    createToast(`回滚失败：${escapeHtml(res.content || '未知错误')}`, 'red');
+    if (!extractPluginScript(backupText)) {
+      createToast('回滚失败：备份文件结构异常，已取消回滚', 'red');
+      return false;
+    }
+    const versionLabel = await applyPluginToUfiTools(backupText, { saveBackup: false });
+    createToast('已回滚至上一版本插件', 'green');
+    await promptReload('插件已回滚', versionLabel);
+    return true;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    createToast(`回滚失败：${escapeHtml(message)}`, 'red');
     return false;
   }
-  const info = await readDevicePluginInfo();
-  createToast('已回滚至上一版本插件', 'green');
-  await promptReloadOrStandalone('插件已回滚', info.primaryVersion);
-  return true;
 };
 
 export const openPluginUpdateDialog = async (triggerPluginUpload: () => void): Promise<void> => {
   if (!(await requireRoot())) return;
   ensurePluginStyles();
   const [settings, info] = await Promise.all([readInstallSettings(), readDevicePluginInfo()]);
-  const loaderActive = isLoaderMode();
-  const modeText = loaderActive ? '自带更新版（支持一键更新并刷新生效）' : '不带更新版（建议换用 mihomo-plugin-auto-update.js 开启自动更新）';
-  const deviceText = info.hasPrimary ? (info.primaryVersion || '已安装（未知版本）') : '尚未写入设备';
   const backupText = info.hasBackup ? (info.backupVersion || '存在备份') : '无';
 
   const { el, close } = createFixedToast(
@@ -349,8 +510,7 @@ export const openPluginUpdateDialog = async (triggerPluginUpload: () => void): P
       <div class="mh-card">
         <div class="mh-meta-grid">
           <div class="mh-meta-row"><span class="mh-inline-label">当前运行版本：</span><span class="mh-badge">v${escapeHtml(PLUGIN_VERSION)}</span></div>
-          <div class="mh-meta-row"><span class="mh-inline-label">运行模式：</span><span>${escapeHtml(modeText)}</span></div>
-          <div class="mh-meta-row"><span class="mh-inline-label">设备端本体：</span><span>${escapeHtml(deviceText)}</span></div>
+          <div class="mh-meta-row"><span class="mh-inline-label">更新方式：</span><span>单文件原地自更新（写入 UFI Tools 插件配置，刷新即生效）</span></div>
           <div class="mh-meta-row"><span class="mh-inline-label">可回滚备份：</span><span>${escapeHtml(backupText)}</span></div>
         </div>
       </div>
@@ -362,7 +522,7 @@ export const openPluginUpdateDialog = async (triggerPluginUpload: () => void): P
       <label class="mh-label">指定插件版本（可选，留空自动获取最新版）</label>
       <input class="plugin_version_input mh-input" type="text" placeholder="例如 v1.1.0">
       <div class="plugin_check_status mh-status-hint">点击“检查更新”查看最新发布版本与 SHA-256 校验信息。</div>
-      <div class="mh-note">路径：<code>${escapeHtml(PLUGIN_FILE)}</code></div>
+      <div class="mh-note">备份路径：<code>${escapeHtml(PLUGIN_BACKUP_FILE)}</code></div>
       <div class="mh-footer-split">
         <div class="mh-btn-group">
           <button class="upload_plugin">手动上传插件</button>

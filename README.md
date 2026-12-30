@@ -8,7 +8,7 @@
 
 ![mihomo 主面板](./docs/images/panel.png)
 
-### 检查 / 更新插件弹窗（自带更新版）
+### 检查 / 更新插件弹窗
 
 ![检查与更新插件弹窗](./docs/images/plugin-update.png)
 
@@ -20,14 +20,11 @@
 
 ![四标签日志查看器](./docs/images/log-viewer.png)
 
-## 版本选择
+## 发布产物
 
-仓库每次发布都会在 [GitHub Releases](https://github.com/sdrpsps/UFI-mihomo/releases/latest) 提供 [`mihomo-plugin-auto-update.js`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/mihomo-plugin-auto-update.js)、[`mihomo-plugin-no-update.js`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/mihomo-plugin-no-update.js) 与 [`manifest.json`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/manifest.json)（以及 `SHA256SUMS.txt`），编译产物不再提交到仓库目录中：
+仓库每次发布都会在 [GitHub Releases](https://github.com/sdrpsps/UFI-mihomo/releases/latest) 提供单文件插件 [`mihomo-plugin.js`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/mihomo-plugin.js) 与 [`manifest.json`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/manifest.json)（以及 `SHA256SUMS.txt`），编译产物不再提交到仓库目录中：
 
-| 版本 | 文件 | 适用场景 | 后续更新方式 |
-| --- | --- | --- | --- |
-| **自带更新版（推荐）** | [`mihomo-plugin-auto-update.js`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/mihomo-plugin-auto-update.js) | 大多数用户、联网设备 | 只需首次导入一次，后续在插件内点「更新插件」一键升级，失败自动回退 `.bak` |
-| **不带更新版** | [`mihomo-plugin-no-update.js`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/mihomo-plugin-no-update.js) | 纯离线环境、无需在线自更新 | 手动在 UFI Tools「插件设置」重新导入新版，或切换到自带更新版 |
+- **`mihomo-plugin.js`**：开箱即用的单文件插件。导入 UFI Tools 后零额外加载延迟，并支持在插件面板内直接原地自更新（通过 UFI Tools 插件配置接口精准替换自身，不影响其他已安装插件）、SHA-256 校验与 `.bak` 一键回滚。
 
 ## 环境要求
 
@@ -44,20 +41,9 @@
 
 ### 步骤 1：导入插件到 UFI Tools
 
-#### 方式 A：导入自带更新版（推荐）
-
-1. 从 [GitHub Releases](https://github.com/sdrpsps/UFI-mihomo/releases/latest) 下载 [`mihomo-plugin-auto-update.js`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/mihomo-plugin-auto-update.js)。
-2. 打开 UFI Tools 后台 → **插件设置**，导入 `mihomo-plugin-auto-update.js` 并**保存后刷新页面**。
-3. 首次打开页面时，会自动通过 GitHub 镜像源（失败自动回退 + 本地 `7890` 代理）拉取最新 `manifest.json` 与 `mihomo-plugin-no-update.js`，校验 **SHA-256** 与 `<script>` 结构后存入 `/data/mihomo/plugin/mihomo-plugin.js` 并自动加载。
-4. 页面出现 **mihomo** 折叠面板（标题旁带版本号徽章，如 `v1.0.0`）即表示插件加载成功。
-
-> 如果设备处于**完全离线**环境、首次拉取提示失败，请先改用下方「方式 B」导入不带更新版，后续联网后即可再切换到自带更新版。
-
-#### 方式 B：导入不带更新版（离线直装）
-
-1. 从 [GitHub Releases](https://github.com/sdrpsps/UFI-mihomo/releases/latest) 下载 [`mihomo-plugin-no-update.js`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/mihomo-plugin-no-update.js)。
-2. 打开 UFI Tools 后台 → **插件设置**，导入 `mihomo-plugin-no-update.js` 并**保存后刷新页面**。
-3. 页面出现 **mihomo** 折叠面板即可继续下一步。
+1. 从 [GitHub Releases](https://github.com/sdrpsps/UFI-mihomo/releases/latest) 下载 [`mihomo-plugin.js`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/mihomo-plugin.js)。
+2. 打开 UFI Tools 后台 → **插件设置**，导入 `mihomo-plugin.js` 并**保存后刷新页面**。
+3. 页面立即出现 **mihomo** 折叠面板（标题旁带版本号徽章，如 `v1.1.0`）即表示插件加载成功。
 
 ### 步骤 2：安装 mihomo 内核
 
@@ -94,18 +80,18 @@
 
 ## 后续更新教程
 
-### 1. 在线一键更新插件（自带更新版）
+### 1. 在线一键原地更新插件
 
-使用 `mihomo-plugin-auto-update.js` 导入的用户，以后**永远不需要再手动重新导入插件**：
+无需再手动重新导入插件，点击 **更新插件** 即可直接替换 UFI Tools 中保存的插件本体：
 
 1. 展开 **mihomo** 折叠面板，点击 **更新插件**。
 2. 弹窗会显示：
-   - **当前运行版本**（如 `v1.0.0`）
-   - **运行模式**：`自带更新版（支持一键更新并刷新生效）`
-   - **设备端本体** 版本与 **可回滚备份**（`.bak`）状态
+   - **当前运行版本**（如 `v1.1.0`）
+   - **更新方式**：`单文件原地自更新（写入 UFI Tools 插件配置，刷新即生效）`
+   - **可回滚备份**（`.bak`）状态
 3. 点击 **检查更新**，插件会共用 GitHub 镜像源配置（自动回退 + 本地 `7890` 代理）拉取 `manifest.json`，显示远端版本号、体积与 SHA-256 摘要。
-4. 若发现新版本（也可在「指定插件版本」框中填写指定 tag，如 `v1.1.0`），点击 **立即更新插件**：
-   - 后台自动执行：获取清单 → 镜像回退下载 → **SHA-256 校验** + **`<script>` 结构校验** → 备份旧版为 `.bak` → 原子替换 `/data/mihomo/plugin/mihomo-plugin.js`。
+4. 若发现新版本（也可在「指定插件版本」框中填写指定 tag，如 `v1.2.0`），点击 **立即更新插件**：
+   - 后台自动执行：获取清单 → 镜像回退下载 → **SHA-256 校验** + **`<script>` 与 JS 语法校验** → 备份旧版至 `/data/mihomo/plugin/mihomo-plugin.js.bak` → 调用 UFI Tools 插件配置接口精准替换 mihomo 插件块（不影响其他已安装插件）。
 5. 完成后在确认弹窗点击 **立即刷新**，新版本即刻生效。
 
 > 更新日志可在弹窗内实时查看，也可在「查看日志」→ **插件日志**（`/data/mihomo/logs/plugin-update.log`）中回溯。
@@ -113,38 +99,27 @@
 ### 2. 离线上传插件与版本回滚
 
 - **离线手动更新插件**：
-  1. 从 [GitHub Releases](https://github.com/sdrpsps/UFI-mihomo/releases/latest) 下载新版 [`mihomo-plugin-no-update.js`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/mihomo-plugin-no-update.js)。
+  1. 从 [GitHub Releases](https://github.com/sdrpsps/UFI-mihomo/releases/latest) 下载新版 [`mihomo-plugin.js`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/mihomo-plugin.js)。
   2. 点击 **更新插件** → **手动上传插件**，选择文件上传（上限 5MB）。
-  3. 浏览器端会先校验 `<script>` 标签与 JS 语法，通过后再备份旧版为 `.bak` 并原子替换，随后按提示刷新页面生效。
-- **异常自动回退**：
-  - 如果新版插件在加载或初始化启动过程中报错，会自动清理半挂载的 `#KANO_MIHOMO` 节点并回退加载 `.bak` 备份，同时弹出红色提示：`新版插件加载失败，已自动回退到上一版本（.bak）`，避免界面白屏。
+  3. 浏览器端会先校验 `<script>` 标签与 JS 语法，通过后再备份旧版为 `.bak` 并原地替换 UFI Tools 中的 mihomo 插件块，随后按提示刷新页面生效。
 - **手动回滚旧版**：
-  - 只要设备上存在 `.bak` 备份，打开 **更新插件** 弹窗即可看到 **回滚旧版** 按钮；点击后会将当前文件另存为 `mihomo-plugin.js.failed`，用 `.bak` 原子恢复并提示刷新。
+  - 只要设备上存在 `.bak` 备份，打开 **更新插件** 弹窗即可看到 **回滚旧版** 按钮；点击后会读取并校验 `.bak` 备份，原地写回 UFI Tools 插件配置并提示刷新。
 
-### 3. 从不带更新版切换到自带更新版
-
-如果你之前导入的是不带更新版 `mihomo-plugin-no-update.js`（或旧版 `mihomo-plugin.js`），只需 2 步即可无痛切换到自带更新版：
-
-1. 在当前不带更新版插件中点击 **更新插件** → **立即更新插件**（或 **手动上传插件**），先把插件本体写入设备端 `/data/mihomo/plugin/mihomo-plugin.js`。
-   - 此时弹窗会提示当前为「不带更新版」，确认文件已写入即可。
-2. 打开 UFI Tools 后台 → **插件设置**，用 [`mihomo-plugin-auto-update.js`](https://github.com/sdrpsps/UFI-mihomo/releases/latest/download/mihomo-plugin-auto-update.js) 替换原有的不带更新版插件，保存并刷新页面。
-   - 刷新后打开 **更新插件**，运行模式变为「自带更新版」即完成切换。
-
-### 4. 更新 mihomo 内核
+### 3. 更新 mihomo 内核
 
 1. 点击 **安装/在线更新内核**。
 2. 保持版本号留空（自动获取最新版）或填写指定版本/直链，点击 **开始下载安装**；也可点击 **手动上传内核** 上传新的 `.gz` 包或 ELF 二进制。
 3. 替换前自动执行 `mihomo -v` 与 `mihomo -t` 校验，启动失败会自动回滚旧内核，不会影响现有配置与订阅。
 
-### 5. 更新订阅
+### 4. 更新订阅
 
 - **手动更新**：点击 **更新订阅**，后台拉取最新 YAML、合并低功耗与 TProxy 参数并执行 `mihomo -t` 校验；校验失败不覆盖旧配置，重启失败自动回滚。
 - **自动更新**：在 **导入/订阅设置** 中开启定时更新后，后台守护进程（`update-sub.sh daemon`）会随 `mihomo.service` 和开机自启自动运行。
 
-### 6. 卸载插件与内核
+### 5. 卸载插件与内核
 
-- 在 **3 秒内连续点击 3 次「卸载」** 按钮，会停止服务、删除 `/data/mihomo`（含内核、配置、订阅、设备端插件本体与日志）并移除 `/sdcard/ufi_tools_boot.sh` 中的开机自启项。
-- 若使用自带更新版，卸载完成后请再到 UFI Tools 后台 → **插件设置** 中手动移除 `mihomo-plugin-auto-update.js`。
+- 在 **3 秒内连续点击 3 次「卸载」** 按钮，会停止服务、删除 `/data/mihomo`（含内核、配置、订阅、插件备份与日志）并移除 `/sdcard/ufi_tools_boot.sh` 中的开机自启项。
+- 卸载完成后再到 UFI Tools 后台 → **插件设置** 中手动移除 `mihomo-plugin.js`。
 
 ---
 
@@ -185,8 +160,8 @@
 
 ```text
 /data/mihomo/bin/mihomo                  # mihomo Android 内核
-/data/mihomo/plugin/mihomo-plugin.js     # 设备端托管的插件本体（自带更新版加载）
-/data/mihomo/plugin/mihomo-plugin.js.bak # 上一版本插件备份（异常自动回退）
+/data/mihomo/plugin/mihomo-plugin.js     # 在线更新下载暂存文件（校验通过后写入 UFI Tools）
+/data/mihomo/plugin/mihomo-plugin.js.bak # 上一版本插件备份（支持一键回滚）
 /data/mihomo/config/config.yaml          # 主配置文件
 /data/mihomo/config/subscriptions.json   # 订阅与定时更新设置
 /data/mihomo/config/install.json         # GitHub 镜像源与安装设置
@@ -224,8 +199,7 @@ src/
   service.ts            # 服务控制、配置校验与回滚、默认配置、面板 URL
   subscription.ts       # 订阅设置、定时守护同步与更新
   install.ts            # 在线镜像安装弹窗与离线内核上传
-  plugin-update.ts      # 插件自更新、校验、离线上传与回滚弹窗
-  loader.ts             # 自带更新版入口（构建为 mihomo-plugin-auto-update.js）
+  plugin-update.ts      # 插件原地自更新、校验、离线上传与回滚弹窗
   ui/styles.ts          # 统一深色石板灰设计 Token 与 .mh-* 命名空间样式
   ui/log-format.ts      # 纯函数日志解析、安全高亮与筛选统计
   ui/dialogs.ts         # 确认弹窗、YAML 编辑器、面板密码弹窗

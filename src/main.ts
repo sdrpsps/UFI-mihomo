@@ -16,31 +16,26 @@ import { makeButton, openConfigEditor, openSecretDialog } from './ui/dialogs';
 import { showLog } from './ui/log-viewer';
 import { ensurePluginStyles } from './ui/styles';
 
-window.__MIHOMO_PLUGIN_BOOT__ = (async () => {
-  try {
-    while (!window.UFI_DATA || !UFI_DATA.lan_ipaddr) await wait(100);
-    const anchor = document.querySelector('.functions-container');
-    if (!anchor || document.querySelector('#KANO_MIHOMO')) return;
+void (async () => {
+  while (!window.UFI_DATA || !UFI_DATA.lan_ipaddr) await wait(50);
+  const anchor = document.querySelector('.functions-container');
+  if (!anchor || document.querySelector('#KANO_MIHOMO')) return;
 
-    ensurePluginStyles();
-    anchor.insertAdjacentHTML(
-      'afterend',
-      `<div id="KANO_MIHOMO" class="mh-panel">
-        <div class="title mh-panel-title"><strong id="running_mihomo">mihomo</strong><span id="mihomo_plugin_ver" class="mh-ver-badge">v${escapeHtml(PLUGIN_VERSION)}</span><div style="display:inline-block" id="collapse_mihomo_btn"></div></div>
-        <div class="collapse" id="collapse_mihomo" data-name="close" style="height:0;overflow:hidden">
-          <div class="collapse_box">
-            <div id="mihomo_actions" class="mh-actions"></div>
-          </div>
+  ensurePluginStyles();
+  anchor.insertAdjacentHTML(
+    'afterend',
+    `<div id="KANO_MIHOMO" class="mh-panel">
+      <div class="title mh-panel-title"><strong id="running_mihomo">mihomo</strong><span id="mihomo_plugin_ver" class="mh-ver-badge">v${escapeHtml(PLUGIN_VERSION)}</span><div style="display:inline-block" id="collapse_mihomo_btn"></div></div>
+      <div class="collapse" id="collapse_mihomo" data-name="close" style="height:0;overflow:hidden">
+        <div class="collapse_box">
+          <div id="mihomo_actions" class="mh-actions"></div>
         </div>
-      </div>`,
-    );
+      </div>
+    </div>`,
+  );
 
-    if (window.__MIHOMO_LOADER_FALLBACK__) {
-      createToast('新版插件加载失败，已自动回退到上一版本（.bak）', 'red');
-    }
-
-    const box = document.querySelector('#mihomo_actions');
-    if (!box) return;
+  const box = document.querySelector('#mihomo_actions');
+  if (!box) return;
 
     const configInput = document.createElement('input');
     configInput.type = 'file';
@@ -182,15 +177,7 @@ window.__MIHOMO_PLUGIN_BOOT__ = (async () => {
     if (bootButton) bootButton.id = 'mihomo_boot';
 
     collapseGen('#collapse_mihomo_btn', '#collapse_mihomo', '#collapse_mihomo', () => {
-      void (async () => {
-        await isRunning();
-        await refreshBootButton();
-      })();
+      void Promise.all([isRunning(), refreshBootButton()]);
     });
-    await isRunning();
-    await refreshBootButton();
-  } catch (error) {
-    window.__MIHOMO_PLUGIN_BOOT_ERROR__ = error;
-    throw error;
-  }
+    await Promise.all([isRunning(), refreshBootButton()]);
 })();
