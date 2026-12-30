@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [v1.1.0] - 2026-12-30
+
 ### 新增
 
 - **自带更新版与不带更新版双产物架构**：构建产物拆分发布 `mihomo-plugin-auto-update.js`（自带更新版，推荐）、`mihomo-plugin-no-update.js`（不带更新版）与 `manifest.json`（版本号与 SHA-256 校验清单）。
