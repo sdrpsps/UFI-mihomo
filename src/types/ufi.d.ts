@@ -82,7 +82,6 @@ interface BackgroundTaskOptions {
   scriptBody: string;
   pollIntervalMs?: number;
   timeoutMs?: number;
-  autoCloseDelayMs?: number;
   launchTimeoutMs?: number;
   pollTimeoutMs?: number;
   extraPollShell?: string;
@@ -90,8 +89,6 @@ interface BackgroundTaskOptions {
   onSuccess?: (ctx: { barEl: HTMLElement; statusEl: HTMLElement; close: () => void }) => Promise<void> | void;
   onFailure?: (rc: number, lastLog: string) => void;
   successStatusText?: string;
-  failureToastText?: (rc: number) => string;
-  busyMessage?: string;
 }
 
 interface BackgroundTaskResult {

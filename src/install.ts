@@ -76,14 +76,13 @@ export const buildMirrorCandidates = (activeMirror: string): string[] => {
   return list;
 };
 
-export const installOrUpdate = async (options: InstallSettings | null = null): Promise<boolean> => {
+export const installOrUpdate = async (options: InstallSettings): Promise<boolean> => {
   if (!(await requireRoot())) return false;
-  const settings = options || (await readInstallSettings());
+  const settings = options;
   const activeMirror = resolveActiveMirror(settings);
   const mirrorCandidates = buildMirrorCandidates(activeMirror);
   const installed = await isInstalled();
-  const secret = '';
-  const defaultConfig = buildDefaultConfig(secret, activeMirror);
+  const defaultConfig = buildDefaultConfig(activeMirror);
 
   const mirrorListEnv = mirrorCandidates.map((m) => m || '__DIRECT__').join(' ');
   const customVersion = String(settings.version || '').trim();
@@ -309,9 +308,8 @@ export const installUploadedCore = async (file: File): Promise<boolean> => {
     return false;
   }
   const installed = await isInstalled();
-  const secret = '';
   const settings = await readInstallSettings();
-  const defaultConfig = buildDefaultConfig(secret, resolveActiveMirror(settings));
+  const defaultConfig = buildDefaultConfig(resolveActiveMirror(settings));
   try {
     createToast('正在上传并校验内核文件…');
     const source = await uploadFileToDevice(file);

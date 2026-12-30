@@ -103,17 +103,6 @@ export const runServiceWithLog = async (
   return result.ok;
 };
 
-export const restart = async (quiet = false): Promise<boolean> => {
-  if (quiet) {
-    if (!(await requireReady())) return false;
-    const res = await shell(`${BIN} -t -d ${CONFIG_DIR} -f ${CONFIG} && sh ${SERVICE} restart`, 100000);
-    await wait(1200);
-    await isRunning();
-    return !!res.success;
-  }
-  return runServiceWithLog('restart', '重启 mihomo', 'mihomo 已重启');
-};
-
 export const saveUploadedConfig = async (file: File): Promise<boolean> => {
   try {
     const source = await uploadFileToDevice(file);
@@ -180,9 +169,8 @@ export const showInstalledDialog = async (id: string, title: string, extraNote =
   );
 };
 
-export const buildDefaultConfig = (secret = '', mirrorPrefix = ''): string => {
+export const buildDefaultConfig = (mirrorPrefix = ''): string => {
   const uiUrl = applyMirror(ZASHBOARD_RAW_URL, mirrorPrefix);
-  const yamlSecret = String(secret || '').replaceAll("'", "''");
   return [
     `mixed-port: ${MIXED_PORT}`,
     `tproxy-port: ${TPROXY_PORT}`,
@@ -202,7 +190,7 @@ export const buildDefaultConfig = (secret = '', mirrorPrefix = ''): string => {
     `external-controller: 0.0.0.0:${API_PORT}`,
     `external-ui: ${DASHBOARD_DIR}`,
     `external-ui-url: '${uiUrl}'`,
-    `secret: '${yamlSecret}'`,
+    "secret: ''",
     'profile:',
     '  store-selected: true',
     '  store-fake-ip: false',

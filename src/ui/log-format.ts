@@ -1,4 +1,4 @@
-export type LogLevel = 'info' | 'warn' | 'error' | 'debug' | 'step' | 'plain';
+export type LogLevel = 'info' | 'warn' | 'error' | 'debug' | 'step';
 export type LogFilterLevel = 'all' | 'error' | 'warn' | 'info';
 
 export interface ParsedLogLine {
@@ -107,7 +107,7 @@ const matchesFilter = (level: LogLevel, filter: LogFilterLevel): boolean => {
   if (filter === 'all') return true;
   if (filter === 'error') return level === 'error';
   if (filter === 'warn') return level === 'warn';
-  return level === 'info' || level === 'step' || level === 'debug' || level === 'plain';
+  return level === 'info' || level === 'step' || level === 'debug';
 };
 
 export const renderLog = (rawText: string, options: LogRenderOptions = {}): LogRenderResult => {
@@ -141,9 +141,7 @@ export const renderLog = (rawText: string, options: LogRenderOptions = {}): LogR
     const tsHtml = parsed.time
       ? `<span class="mh-ts" title="${escapeHtml(parsed.fullTime)}">${escapeHtml(parsed.time)}</span>`
       : '';
-    const lvlHtml = parsed.badge
-      ? `<span class="mh-lvl mh-lvl-${parsed.level}">${escapeHtml(parsed.badge)}</span>`
-      : '';
+    const lvlHtml = `<span class="mh-lvl mh-lvl-${parsed.level}">${escapeHtml(parsed.badge)}</span>`;
     rows.push(
       `<div class="mh-log-row${rowMod}">${tsHtml}${lvlHtml}<span class="mh-msg">${formatMessageHtml(parsed.message)}</span></div>`,
     );

@@ -6,7 +6,6 @@ import {
   isBootEnabled,
   isRunning,
   refreshBootButton,
-  restart,
   runServiceWithLog,
   saveUploadedConfig,
 } from './service';
@@ -140,7 +139,7 @@ void (async () => {
     makeButton('打开面板', openPanel),
     makeButton('启动', start),
     makeButton('停止', stop),
-    makeButton('重启', () => restart(false)),
+    makeButton('重启', () => runServiceWithLog('restart', '重启 mihomo', 'mihomo 已重启')),
     makeButton('开机自启', toggleBoot),
     makeButton('更新订阅', updateSubscriptions),
     makeButton('导入/订阅设置', editSubscriptions),

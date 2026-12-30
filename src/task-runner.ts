@@ -8,7 +8,7 @@ const activeTasks = new Set<string>();
 
 export const runBackgroundTask = async (opts: BackgroundTaskOptions): Promise<BackgroundTaskResult> => {
   if (activeTasks.has(opts.lockKey)) {
-    createToast(opts.busyMessage || '已有同类任务正在执行，请稍候…', 'red');
+    createToast('已有同类任务正在执行，请稍候…', 'red');
     return { ok: false, exitCode: -1, lastLog: '', busy: true };
   }
   activeTasks.add(opts.lockKey);
@@ -20,7 +20,6 @@ export const runBackgroundTask = async (opts: BackgroundTaskOptions): Promise<Ba
   const initialBarWidth = opts.initialBarWidth || '10%';
   const pollIntervalMs = opts.pollIntervalMs ?? 400;
   const timeoutMs = opts.timeoutMs ?? 60000;
-  const autoCloseDelayMs = opts.autoCloseDelayMs ?? 600;
   const launchTimeoutMs = opts.launchTimeoutMs ?? 15000;
   const pollTimeoutMs = opts.pollTimeoutMs ?? 10000;
 
@@ -148,10 +147,7 @@ export const runBackgroundTask = async (opts: BackgroundTaskOptions): Promise<Ba
       if (opts.onFailure) {
         opts.onFailure(rc, lastLog);
       } else {
-        const msg = opts.failureToastText
-          ? opts.failureToastText(rc)
-          : `${opts.title}失败（退出码 ${rc}），请查看弹窗日志`;
-        createToast(msg, 'red');
+        createToast(`${opts.title}失败（退出码 ${rc}），请查看弹窗日志`, 'red');
       }
       return { ok: false, exitCode: rc, lastLog };
     }
@@ -162,7 +158,6 @@ export const runBackgroundTask = async (opts: BackgroundTaskOptions): Promise<Ba
     if (opts.onSuccess) {
       await opts.onSuccess({ barEl, statusEl, close: progress.close });
     } else {
-      if (autoCloseDelayMs > 0) await wait(autoCloseDelayMs);
       progress.close();
     }
     return { ok: true, exitCode: 0, lastLog };

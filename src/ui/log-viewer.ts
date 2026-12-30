@@ -116,7 +116,7 @@ export const showLog = (initial = '', initialMode: LogMode = 'core'): void => {
       sub: 'mihomo 订阅日志（最后 200 行）',
       install: 'mihomo 安装日志（最后 200 行）',
     };
-    titleEl.textContent = titles[mode] || titles.core;
+    titleEl.textContent = titles[mode];
     tabCore.style.background = mode === 'core' ? 'var(--dark-btn-color-active)' : '';
     tabSub.style.background = mode === 'sub' ? 'var(--dark-btn-color-active)' : '';
     tabInstall.style.background = mode === 'install' ? 'var(--dark-btn-color-active)' : '';

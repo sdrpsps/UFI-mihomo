@@ -171,10 +171,6 @@ stage '[4/7] 创建并校验配置'
 if ! test -f "$CONFIG"; then
   cp "$DEFAULT_CONFIG_FILE" "$CONFIG"
   chmod 600 "$CONFIG"
-elif grep -q "$ROOT/dashboard" "$CONFIG" 2>/dev/null; then
-  stage "自动修正旧配置 external-ui 路径 -> $DASHBOARD_DIR"
-  sed "s|$ROOT/dashboard|$DASHBOARD_DIR|g" "$CONFIG" > "$CONFIG.fix" && mv "$CONFIG.fix" "$CONFIG"
-  chmod 600 "$CONFIG"
 fi
 if ! test -f "$SUB_CONFIG"; then
   echo '{}' > "$SUB_CONFIG"
