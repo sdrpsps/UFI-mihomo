@@ -345,6 +345,7 @@ run_update() {
 }
 
 run_daemon() {
+  export SKIP_SUB_SCHEDULER=1
   SLEEP_STEP=${SUB_SCHEDULER_TICK:-300}
   LAST_RUN=0
   if test -f "$STATUS_FILE"; then

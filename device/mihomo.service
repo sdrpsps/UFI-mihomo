@@ -100,6 +100,21 @@ resolve_pid() {
   return 1
 }
 
+kill_pid_wait() {
+  TARGET="$1"
+  MAX_WAIT="${2:-3}"
+  test -n "$TARGET" || return 0
+  kill "$TARGET" 2>/dev/null || true
+  CNT=0
+  while kill -0 "$TARGET" 2>/dev/null && test "$CNT" -lt "$MAX_WAIT"; do
+    sleep 1
+    CNT=$((CNT + 1))
+  done
+  if kill -0 "$TARGET" 2>/dev/null; then
+    kill -9 "$TARGET" 2>/dev/null || true
+  fi
+}
+
 is_auto_update_enabled() {
   test -f "$SUB_CONFIG" && grep -Eq '"autoUpdate"[[:space:]]*:[[:space:]]*true' "$SUB_CONFIG" 2>/dev/null
 }
@@ -125,9 +140,7 @@ start_sub_scheduler() {
 stop_sub_scheduler() {
   SPID=$(resolve_pid "$SUB_PIDFILE" "$SUB_SCRIPT daemon" || true)
   if test -n "$SPID"; then
-    kill "$SPID" 2>/dev/null || true
-    sleep 1
-    kill -9 "$SPID" 2>/dev/null || true
+    kill_pid_wait "$SPID" 2
   fi
   rm -f "$SUB_PIDFILE"
   echo '定时订阅更新已停止'
@@ -297,7 +310,7 @@ start_service() {
     echo "$PID" > "$PIDFILE"
     echo "[3/4] 检测到进程 (PID=$PID) 已在运行，刷新 TProxy 规则..."
     setup_tproxy || { echo 'TProxy 规则安装失败'; return 1; }
-    start_sub_scheduler || true
+    if test "${SKIP_SUB_SCHEDULER:-0}" != "1"; then start_sub_scheduler || true; fi
     echo '[4/4] mihomo 已在运行，TProxy 规则已刷新'
     return 0
   fi
@@ -323,11 +336,11 @@ start_service() {
   if ! setup_tproxy; then
     echo 'TProxy 规则安装失败，已回滚'
     cleanup_tproxy
-    kill "$PID" 2>/dev/null || true
+    kill_pid_wait "$PID" 2
     rm -f "$PIDFILE"
     return 1
   fi
-  start_sub_scheduler || true
+  if test "${SKIP_SUB_SCHEDULER:-0}" != "1"; then start_sub_scheduler || true; fi
   echo '[4/4] mihomo TProxy 启动成功'
 }
 
@@ -345,13 +358,7 @@ stop_service() {
     rm -f "$PIDFILE"
     return 0
   fi
-  kill "$PID" 2>/dev/null || true
-  COUNT=0
-  while kill -0 "$PID" 2>/dev/null && test "$COUNT" -lt 10; do
-    sleep 1
-    COUNT=$((COUNT + 1))
-  done
-  kill -9 "$PID" 2>/dev/null || true
+  kill_pid_wait "$PID" 10
   rm -f "$PIDFILE"
   echo 'mihomo 已停止，TProxy 规则已清理'
 }
