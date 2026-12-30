@@ -28,6 +28,53 @@ GO_MEMLIMIT=${MIHOMO_GOMEMLIMIT:-128MiB}
 GO_GC=${MIHOMO_GOGC:-50}
 CPU_MASK=${MIHOMO_CPU_MASK:-auto}
 
+ipt() { iptables -w 10 "$@"; }
+ipt6() { ip6tables -w 10 "$@"; }
+
+delete_chain() {
+  CMD="$1"
+  TABLE="$2"
+  CHAIN="$3"
+  shift 3
+  "$CMD" -t "$TABLE" -D PREROUTING -i "$LAN_IF" "$@" -j "$CHAIN" 2>/dev/null || true
+  "$CMD" -t "$TABLE" -F "$CHAIN" 2>/dev/null || true
+  "$CMD" -t "$TABLE" -X "$CHAIN" 2>/dev/null || true
+}
+
+setup_divert() {
+  CMD="$1"
+  CHAIN="$2"
+  if "$CMD" -t mangle -N "$CHAIN" 2>/dev/null; then
+    if "$CMD" -t mangle -A "$CHAIN" -j MARK --set-mark "$FWMARK" 2>/dev/null \
+      && "$CMD" -t mangle -A "$CHAIN" -j ACCEPT 2>/dev/null \
+      && "$CMD" -t mangle -I PREROUTING 1 -i "$LAN_IF" -m socket --transparent -j "$CHAIN" 2>/dev/null; then
+      :
+    else
+      "$CMD" -t mangle -F "$CHAIN" 2>/dev/null || true
+      "$CMD" -t mangle -X "$CHAIN" 2>/dev/null || true
+    fi
+  fi
+}
+
+block_quic() {
+  CMD="$1"
+  if test "$BLOCK_QUIC" = "1"; then
+    "$CMD" -I FORWARD 1 -i "$LAN_IF" -p udp --dport 443 -j REJECT 2>/dev/null \
+      || "$CMD" -I FORWARD 1 -i "$LAN_IF" -p udp --dport 443 -j DROP 2>/dev/null || true
+  fi
+}
+
+cleanup_ip_rules() {
+  FAMILY="${1:-}"
+  if test -n "$FAMILY"; then
+    while ip "$FAMILY" rule del fwmark "$FWMARK" table "$ROUTE_TABLE" 2>/dev/null; do :; done
+    ip "$FAMILY" route flush table "$ROUTE_TABLE" 2>/dev/null || true
+  else
+    while ip rule del fwmark "$FWMARK" table "$ROUTE_TABLE" 2>/dev/null; do :; done
+    ip route flush table "$ROUTE_TABLE" 2>/dev/null || true
+  fi
+}
+
 trim_log() {
   F="$1"
   if ! test -f "$F"; then return 0; fi
@@ -87,36 +134,24 @@ stop_sub_scheduler() {
 }
 
 cleanup_tproxy() {
-  iptables -w 10 -t mangle -D PREROUTING -i "$LAN_IF" -m socket --transparent -j MIHOMO_DIVERT 2>/dev/null || true
-  iptables -w 10 -t mangle -F MIHOMO_DIVERT 2>/dev/null || true
-  iptables -w 10 -t mangle -X MIHOMO_DIVERT 2>/dev/null || true
-  iptables -w 10 -t mangle -D PREROUTING -i "$LAN_IF" -j MIHOMO 2>/dev/null || true
-  iptables -w 10 -t mangle -F MIHOMO 2>/dev/null || true
-  iptables -w 10 -t mangle -X MIHOMO 2>/dev/null || true
-  iptables -w 10 -t nat -D PREROUTING -i "$LAN_IF" -j MIHOMO_DNS 2>/dev/null || true
-  iptables -w 10 -t nat -F MIHOMO_DNS 2>/dev/null || true
-  iptables -w 10 -t nat -X MIHOMO_DNS 2>/dev/null || true
-  iptables -w 10 -D FORWARD -i "$LAN_IF" -p udp --dport 443 -j REJECT 2>/dev/null || true
-  iptables -w 10 -D FORWARD -i "$LAN_IF" -p udp --dport 443 -j DROP 2>/dev/null || true
-  iptables -w 10 -D INPUT -i "$LAN_IF" -p tcp --dport "$DASHBOARD_PORT" -j ACCEPT 2>/dev/null || true
-  iptables -w 10 -D INPUT -i "$LAN_IF" -p tcp --dport "$MIXED_PORT" -j ACCEPT 2>/dev/null || true
-  iptables -w 10 -D INPUT -i "$LAN_IF" -p tcp --dport "$DNS_PORT" -j ACCEPT 2>/dev/null || true
-  iptables -w 10 -D INPUT -i "$LAN_IF" -p udp --dport "$DNS_PORT" -j ACCEPT 2>/dev/null || true
-  while ip rule del fwmark "$FWMARK" table "$ROUTE_TABLE" 2>/dev/null; do :; done
-  ip route flush table "$ROUTE_TABLE" 2>/dev/null || true
+  delete_chain ipt mangle MIHOMO_DIVERT -m socket --transparent
+  delete_chain ipt mangle MIHOMO
+  delete_chain ipt nat MIHOMO_DNS
+  ipt -D FORWARD -i "$LAN_IF" -p udp --dport 443 -j REJECT 2>/dev/null || true
+  ipt -D FORWARD -i "$LAN_IF" -p udp --dport 443 -j DROP 2>/dev/null || true
+  ipt -D INPUT -i "$LAN_IF" -p tcp --dport "$DASHBOARD_PORT" -j ACCEPT 2>/dev/null || true
+  ipt -D INPUT -i "$LAN_IF" -p tcp --dport "$MIXED_PORT" -j ACCEPT 2>/dev/null || true
+  ipt -D INPUT -i "$LAN_IF" -p tcp --dport "$DNS_PORT" -j ACCEPT 2>/dev/null || true
+  ipt -D INPUT -i "$LAN_IF" -p udp --dport "$DNS_PORT" -j ACCEPT 2>/dev/null || true
+  cleanup_ip_rules
 
   if command -v ip6tables >/dev/null 2>&1; then
-    ip6tables -w 10 -t mangle -D PREROUTING -i "$LAN_IF" -m socket --transparent -j MIHOMO6_DIVERT 2>/dev/null || true
-    ip6tables -w 10 -t mangle -F MIHOMO6_DIVERT 2>/dev/null || true
-    ip6tables -w 10 -t mangle -X MIHOMO6_DIVERT 2>/dev/null || true
-    ip6tables -w 10 -t mangle -D PREROUTING -i "$LAN_IF" -j MIHOMO6 2>/dev/null || true
-    ip6tables -w 10 -t mangle -F MIHOMO6 2>/dev/null || true
-    ip6tables -w 10 -t mangle -X MIHOMO6 2>/dev/null || true
-    ip6tables -w 10 -D FORWARD -i "$LAN_IF" -p udp --dport 443 -j REJECT 2>/dev/null || true
-    ip6tables -w 10 -D FORWARD -i "$LAN_IF" -p udp --dport 443 -j DROP 2>/dev/null || true
+    delete_chain ipt6 mangle MIHOMO6_DIVERT -m socket --transparent
+    delete_chain ipt6 mangle MIHOMO6
+    ipt6 -D FORWARD -i "$LAN_IF" -p udp --dport 443 -j REJECT 2>/dev/null || true
+    ipt6 -D FORWARD -i "$LAN_IF" -p udp --dport 443 -j DROP 2>/dev/null || true
   fi
-  while ip -6 rule del fwmark "$FWMARK" table "$ROUTE_TABLE" 2>/dev/null; do :; done
-  ip -6 route flush table "$ROUTE_TABLE" 2>/dev/null || true
+  cleanup_ip_rules -6
 }
 
 setup_tproxy_ipv6() {
@@ -125,8 +160,7 @@ setup_tproxy_ipv6() {
 
   if ! ip -6 rule add fwmark "$FWMARK" table "$ROUTE_TABLE" 2>/dev/null \
     || ! ip -6 route add local ::/0 dev lo table "$ROUTE_TABLE" 2>/dev/null; then
-    while ip -6 rule del fwmark "$FWMARK" table "$ROUTE_TABLE" 2>/dev/null; do :; done
-    ip -6 route flush table "$ROUTE_TABLE" 2>/dev/null || true
+    cleanup_ip_rules -6
     return 0
   fi
 
@@ -138,55 +172,39 @@ setup_tproxy_ipv6() {
     FAKE_IP6_RANGE="fc00::/18"
   fi
 
-  if ! ip6tables -w 10 -t mangle -N MIHOMO6 2>/dev/null; then
+  if ! ipt6 -t mangle -N MIHOMO6 2>/dev/null; then
     return 0
   fi
-  ip6tables -w 10 -t mangle -A MIHOMO6 -m addrtype --dst-type LOCAL -j RETURN 2>/dev/null || true
+  ipt6 -t mangle -A MIHOMO6 -m addrtype --dst-type LOCAL -j RETURN 2>/dev/null || true
   for subnet6 in \
     ::/128 ::1/128 ::ffff:0:0/96 2001:db8::/32 fe80::/10 ff00::/8
   do
-    ip6tables -w 10 -t mangle -A MIHOMO6 -d "$subnet6" -j RETURN 2>/dev/null || true
+    ipt6 -t mangle -A MIHOMO6 -d "$subnet6" -j RETURN 2>/dev/null || true
   done
-  ip6tables -w 10 -t mangle -A MIHOMO6 -p udp --dport 123 -j RETURN 2>/dev/null || true
+  ipt6 -t mangle -A MIHOMO6 -p udp --dport 123 -j RETURN 2>/dev/null || true
   if test "$BLOCK_QUIC" = "1"; then
-    ip6tables -w 10 -t mangle -A MIHOMO6 -p udp --dport 443 -j RETURN 2>/dev/null || true
+    ipt6 -t mangle -A MIHOMO6 -p udp --dport 443 -j RETURN 2>/dev/null || true
   fi
   # Route IPv6 fake-ip range to TPROXY before bypassing remaining ULA (fc00::/7)
   if test -n "$FAKE_IP6_RANGE"; then
-    ip6tables -w 10 -t mangle -A MIHOMO6 -d "$FAKE_IP6_RANGE" -p tcp -j TPROXY \
+    ipt6 -t mangle -A MIHOMO6 -d "$FAKE_IP6_RANGE" -p tcp -j TPROXY \
       --on-ip ::1 --on-port "$TPROXY_PORT" --tproxy-mark "$FWMARK" 2>/dev/null || true
-    ip6tables -w 10 -t mangle -A MIHOMO6 -d "$FAKE_IP6_RANGE" -p udp -j TPROXY \
+    ipt6 -t mangle -A MIHOMO6 -d "$FAKE_IP6_RANGE" -p udp -j TPROXY \
       --on-ip ::1 --on-port "$TPROXY_PORT" --tproxy-mark "$FWMARK" 2>/dev/null || true
   fi
-  ip6tables -w 10 -t mangle -A MIHOMO6 -d fc00::/7 -j RETURN 2>/dev/null || true
-  if ! ip6tables -w 10 -t mangle -A MIHOMO6 -p tcp -j TPROXY \
+  ipt6 -t mangle -A MIHOMO6 -d fc00::/7 -j RETURN 2>/dev/null || true
+  if ! ipt6 -t mangle -A MIHOMO6 -p tcp -j TPROXY \
       --on-ip ::1 --on-port "$TPROXY_PORT" --tproxy-mark "$FWMARK" 2>/dev/null \
-    || ! ip6tables -w 10 -t mangle -A MIHOMO6 -p udp -j TPROXY \
+    || ! ipt6 -t mangle -A MIHOMO6 -p udp -j TPROXY \
       --on-ip ::1 --on-port "$TPROXY_PORT" --tproxy-mark "$FWMARK" 2>/dev/null \
-    || ! ip6tables -w 10 -t mangle -I PREROUTING 1 -i "$LAN_IF" -j MIHOMO6 2>/dev/null; then
-    ip6tables -w 10 -t mangle -D PREROUTING -i "$LAN_IF" -j MIHOMO6 2>/dev/null || true
-    ip6tables -w 10 -t mangle -F MIHOMO6 2>/dev/null || true
-    ip6tables -w 10 -t mangle -X MIHOMO6 2>/dev/null || true
-    while ip -6 rule del fwmark "$FWMARK" table "$ROUTE_TABLE" 2>/dev/null; do :; done
-    ip -6 route flush table "$ROUTE_TABLE" 2>/dev/null || true
+    || ! ipt6 -t mangle -I PREROUTING 1 -i "$LAN_IF" -j MIHOMO6 2>/dev/null; then
+    delete_chain ipt6 mangle MIHOMO6
+    cleanup_ip_rules -6
     return 0
   fi
 
-  if ip6tables -w 10 -t mangle -N MIHOMO6_DIVERT 2>/dev/null; then
-    if ip6tables -w 10 -t mangle -A MIHOMO6_DIVERT -j MARK --set-mark "$FWMARK" 2>/dev/null \
-      && ip6tables -w 10 -t mangle -A MIHOMO6_DIVERT -j ACCEPT 2>/dev/null \
-      && ip6tables -w 10 -t mangle -I PREROUTING 1 -i "$LAN_IF" -m socket --transparent -j MIHOMO6_DIVERT 2>/dev/null; then
-      :
-    else
-      ip6tables -w 10 -t mangle -F MIHOMO6_DIVERT 2>/dev/null || true
-      ip6tables -w 10 -t mangle -X MIHOMO6_DIVERT 2>/dev/null || true
-    fi
-  fi
-
-  if test "$BLOCK_QUIC" = "1"; then
-    ip6tables -w 10 -I FORWARD 1 -i "$LAN_IF" -p udp --dport 443 -j REJECT 2>/dev/null \
-      || ip6tables -w 10 -I FORWARD 1 -i "$LAN_IF" -p udp --dport 443 -j DROP 2>/dev/null || true
-  fi
+  setup_divert ipt6 MIHOMO6_DIVERT
+  block_quic ipt6
 }
 
 setup_tproxy() {
@@ -194,53 +212,40 @@ setup_tproxy() {
   ip rule add fwmark "$FWMARK" table "$ROUTE_TABLE" || return 1
   ip route add local 0.0.0.0/0 dev lo table "$ROUTE_TABLE" || return 1
 
-  iptables -w 10 -t mangle -N MIHOMO || return 1
-  iptables -w 10 -t mangle -A MIHOMO -p tcp --dport 53 -j RETURN || return 1
-  iptables -w 10 -t mangle -A MIHOMO -p udp --dport 53 -j RETURN || return 1
+  ipt -t mangle -N MIHOMO || return 1
+  ipt -t mangle -A MIHOMO -p tcp --dport 53 -j RETURN || return 1
+  ipt -t mangle -A MIHOMO -p udp --dport 53 -j RETURN || return 1
   for subnet in \
     0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 \
     169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 \
     192.88.99.0/24 192.168.0.0/16 198.51.100.0/24 203.0.113.0/24 \
     224.0.0.0/4 240.0.0.0/4 255.255.255.255/32
   do
-    iptables -w 10 -t mangle -A MIHOMO -d "$subnet" -j RETURN || return 1
+    ipt -t mangle -A MIHOMO -d "$subnet" -j RETURN || return 1
   done
-  iptables -w 10 -t mangle -A MIHOMO -p udp --dport 123 -j RETURN || return 1
+  ipt -t mangle -A MIHOMO -p udp --dport 123 -j RETURN || return 1
   if test "$BLOCK_QUIC" = "1"; then
-    iptables -w 10 -t mangle -A MIHOMO -p udp --dport 443 -j RETURN || return 1
+    ipt -t mangle -A MIHOMO -p udp --dport 443 -j RETURN || return 1
   fi
-  iptables -w 10 -t mangle -A MIHOMO -p tcp -j TPROXY \
+  ipt -t mangle -A MIHOMO -p tcp -j TPROXY \
     --on-ip 127.0.0.1 --on-port "$TPROXY_PORT" --tproxy-mark "$FWMARK" || return 1
-  iptables -w 10 -t mangle -A MIHOMO -p udp -j TPROXY \
+  ipt -t mangle -A MIHOMO -p udp -j TPROXY \
     --on-ip 127.0.0.1 --on-port "$TPROXY_PORT" --tproxy-mark "$FWMARK" || return 1
-  iptables -w 10 -t mangle -I PREROUTING 1 -i "$LAN_IF" -j MIHOMO || return 1
+  ipt -t mangle -I PREROUTING 1 -i "$LAN_IF" -j MIHOMO || return 1
 
   # Fast-path established transparent sockets to skip per-packet MIHOMO chain traversal
-  if iptables -w 10 -t mangle -N MIHOMO_DIVERT 2>/dev/null; then
-    if iptables -w 10 -t mangle -A MIHOMO_DIVERT -j MARK --set-mark "$FWMARK" 2>/dev/null \
-      && iptables -w 10 -t mangle -A MIHOMO_DIVERT -j ACCEPT 2>/dev/null \
-      && iptables -w 10 -t mangle -I PREROUTING 1 -i "$LAN_IF" -m socket --transparent -j MIHOMO_DIVERT 2>/dev/null; then
-      :
-    else
-      iptables -w 10 -t mangle -F MIHOMO_DIVERT 2>/dev/null || true
-      iptables -w 10 -t mangle -X MIHOMO_DIVERT 2>/dev/null || true
-    fi
-  fi
+  setup_divert ipt MIHOMO_DIVERT
+  block_quic ipt
 
-  if test "$BLOCK_QUIC" = "1"; then
-    iptables -w 10 -I FORWARD 1 -i "$LAN_IF" -p udp --dport 443 -j REJECT 2>/dev/null \
-      || iptables -w 10 -I FORWARD 1 -i "$LAN_IF" -p udp --dport 443 -j DROP 2>/dev/null || true
-  fi
+  ipt -t nat -N MIHOMO_DNS || return 1
+  ipt -t nat -A MIHOMO_DNS -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || return 1
+  ipt -t nat -A MIHOMO_DNS -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || return 1
+  ipt -t nat -I PREROUTING 1 -i "$LAN_IF" -j MIHOMO_DNS || return 1
 
-  iptables -w 10 -t nat -N MIHOMO_DNS || return 1
-  iptables -w 10 -t nat -A MIHOMO_DNS -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || return 1
-  iptables -w 10 -t nat -A MIHOMO_DNS -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || return 1
-  iptables -w 10 -t nat -I PREROUTING 1 -i "$LAN_IF" -j MIHOMO_DNS || return 1
-
-  iptables -w 10 -I INPUT 1 -i "$LAN_IF" -p tcp --dport "$DASHBOARD_PORT" -j ACCEPT || return 1
-  iptables -w 10 -I INPUT 1 -i "$LAN_IF" -p tcp --dport "$MIXED_PORT" -j ACCEPT || return 1
-  iptables -w 10 -I INPUT 1 -i "$LAN_IF" -p tcp --dport "$DNS_PORT" -j ACCEPT || return 1
-  iptables -w 10 -I INPUT 1 -i "$LAN_IF" -p udp --dport "$DNS_PORT" -j ACCEPT || return 1
+  ipt -I INPUT 1 -i "$LAN_IF" -p tcp --dport "$DASHBOARD_PORT" -j ACCEPT || return 1
+  ipt -I INPUT 1 -i "$LAN_IF" -p tcp --dport "$MIXED_PORT" -j ACCEPT || return 1
+  ipt -I INPUT 1 -i "$LAN_IF" -p tcp --dport "$DNS_PORT" -j ACCEPT || return 1
+  ipt -I INPUT 1 -i "$LAN_IF" -p udp --dport "$DNS_PORT" -j ACCEPT || return 1
 
   setup_tproxy_ipv6 || true
 }

@@ -150,6 +150,7 @@ merge_runtime_yaml() {
 
     skip_block = 0
     in_dns = 0
+    dns_indent = ""
     has_dns = 0
     dns_listen_set = 0
     dns_enable_set = 0
@@ -165,9 +166,10 @@ merge_runtime_yaml() {
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", rest)
 
       if (in_dns) {
-        if (!dns_enable_set) print "  enable: true"
-        if (!dns_listen_set) print "  listen: 0.0.0.0:" dns_port
-        if (!dns_ipv6_set) print "  ipv6: true"
+        out_indent = (dns_indent != "" ? dns_indent : "  ")
+        if (!dns_enable_set) print out_indent "enable: true"
+        if (!dns_listen_set) print out_indent "listen: 0.0.0.0:" dns_port
+        if (!dns_ipv6_set) print out_indent "ipv6: true"
         in_dns = 0
       }
 
@@ -180,6 +182,7 @@ merge_runtime_yaml() {
       if (key == "dns") {
         has_dns = 1
         in_dns = 1
+        dns_indent = ""
         dns_listen_set = 0
         dns_enable_set = 0
         dns_ipv6_set = 0
@@ -196,20 +199,28 @@ merge_runtime_yaml() {
     }
 
     if (in_dns) {
-      if ($0 ~ /^ {1,2}listen[[:space:]]*:/) {
-        print "  listen: 0.0.0.0:" dns_port
-        dns_listen_set = 1
-        next
-      }
-      if ($0 ~ /^ {1,2}enable[[:space:]]*:/) {
-        print "  enable: true"
-        dns_enable_set = 1
-        next
-      }
-      if ($0 ~ /^ {1,2}ipv6[[:space:]]*:/) {
-        print "  ipv6: true"
-        dns_ipv6_set = 1
-        next
+      if ($0 ~ /^[[:space:]]+[^[:space:]#]/) {
+        match($0, /^[[:space:]]+/)
+        cur_indent = substr($0, RSTART, RLENGTH)
+        if (dns_indent == "") dns_indent = cur_indent
+        if (cur_indent == dns_indent) {
+          stripped = substr($0, length(dns_indent) + 1)
+          if (stripped ~ /^listen[[:space:]]*:/) {
+            print dns_indent "listen: 0.0.0.0:" dns_port
+            dns_listen_set = 1
+            next
+          }
+          if (stripped ~ /^enable[[:space:]]*:/) {
+            print dns_indent "enable: true"
+            dns_enable_set = 1
+            next
+          }
+          if (stripped ~ /^ipv6[[:space:]]*:/) {
+            print dns_indent "ipv6: true"
+            dns_ipv6_set = 1
+            next
+          }
+        }
       }
     }
 
@@ -217,9 +228,10 @@ merge_runtime_yaml() {
   }
   END {
     if (in_dns) {
-      if (!dns_enable_set) print "  enable: true"
-      if (!dns_listen_set) print "  listen: 0.0.0.0:" dns_port
-      if (!dns_ipv6_set) print "  ipv6: true"
+      out_indent = (dns_indent != "" ? dns_indent : "  ")
+      if (!dns_enable_set) print out_indent "enable: true"
+      if (!dns_listen_set) print out_indent "listen: 0.0.0.0:" dns_port
+      if (!dns_ipv6_set) print out_indent "ipv6: true"
     }
     if (!has_dns) {
       print ""
